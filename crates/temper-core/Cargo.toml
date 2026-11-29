@@ -8,4 +8,8 @@ license.workspace = true
 fastrand = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 rusqlite = { version = "0.43", features = ["collation"] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
 thiserror = "2"
+toml = "1"
+

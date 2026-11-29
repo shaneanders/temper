@@ -1,9 +1,12 @@
-//! Everything in Temper that doesn't need GTK, starting with the Collection
-//! and its storage.
+//! Everything in Temper that doesn't need GTK: the Collection and its storage,
+//! Markdown parsing, configuration and start-up checks.
 
 pub mod collection;
+pub mod config;
 mod guid;
 pub mod markdown;
+pub mod safety;
+pub mod startup;
 pub mod tags;
 
 pub use collection::{Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, TagUsage};
