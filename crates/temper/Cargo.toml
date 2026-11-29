@@ -1,0 +1,12 @@
+[package]
+name = "temper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+temper-core = { path = "../temper-core" }
+relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+sourceview5 = "0.11"
+fastrand = "2"

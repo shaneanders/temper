@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/temper-core"]
+members = ["crates/temper-core", "crates/temper"]
 
 [workspace.package]
 version = "0.1.0"
