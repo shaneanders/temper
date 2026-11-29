@@ -1,0 +1,3 @@
+# One Card concept, no separate Note
+
+Anki separates a Note (the content) from the Cards its templates generate, so one Note can produce several Cards, such as a forward and reversed pair. Temper supports only basic front/back cards, so it has a single Card concept that holds its own Front, Back, Tags, Deck and (later) Reviews. Each imported Anki Note becomes one Card, and any extra Anki cards (e.g. the reversed one) are dropped. If reversed cards or other variations are ever added, Card has to be split into a content part and a reviewable part, which means a data migration. We accepted that cost so the model and UI don't carry a distinction nobody needs yet.
