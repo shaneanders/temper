@@ -3,6 +3,7 @@
 
 pub mod collection;
 mod guid;
+pub mod markdown;
 pub mod tags;
 
 pub use collection::{Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, TagUsage};
