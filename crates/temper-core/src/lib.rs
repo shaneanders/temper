@@ -1,9 +1,11 @@
 //! Everything in Temper that doesn't need GTK: the Collection and its storage,
-//! Markdown parsing, configuration and start-up checks.
+//! Anki import, Markdown parsing, configuration and start-up checks.
 
+pub mod anki;
 pub mod collection;
 pub mod config;
 mod guid;
+pub mod html_to_md;
 pub mod markdown;
 pub mod safety;
 pub mod startup;

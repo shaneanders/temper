@@ -398,6 +398,19 @@ impl Collection {
 
     // ----- used by import -----
 
+    pub(crate) fn transaction(&self) -> Result<rusqlite::Transaction<'_>> {
+        Ok(self.conn.unchecked_transaction()?)
+    }
+
+    pub(crate) fn card_guid_exists(&self, guid: &str) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT count(*) FROM cards WHERE guid = ?1", [guid], |r| r.get::<_, i64>(0))? > 0)
+    }
+
+    /// Inserts a Card with a given GUID; the caller owns the transaction.
+    pub(crate) fn insert_card(&self, guid: &str, draft: &CardDraft, created_ms: i64, modified_ms: i64) -> Result<CardId> {
+        insert_card(&self.conn, guid, draft, created_ms, modified_ms)
+    }
+
     pub(crate) fn insert_review(&self, card: CardId, review: &Review) -> Result<()> {
         insert_review(&self.conn, card, review)
     }

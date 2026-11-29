@@ -6,10 +6,15 @@ license.workspace = true
 
 [dependencies]
 fastrand = "2"
+html-escape = "0.3"
 pulldown-cmark = { version = "0.13", default-features = false }
 rusqlite = { version = "0.43", features = ["collation"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 thiserror = "2"
 toml = "1"
+zip = "9"
+zstd = "0.14"
 
+[dev-dependencies]
+zip = "9"
