@@ -56,15 +56,24 @@ pub fn anki_base_dir(env: &crate::config::Env) -> PathBuf {
 
 /// Anki Profiles under `base`, by name.
 pub fn find_profiles(base: &Path) -> Vec<AnkiProfile> {
-    let Ok(entries) = std::fs::read_dir(base) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return Vec::new();
+    };
     let mut profiles: Vec<AnkiProfile> = entries
         .flatten()
         .filter(|e| e.path().join("collection.anki2").is_file())
         .filter_map(|e| {
             let dir = e.path();
             let snapshot = ProfileSnapshot::take(&dir).ok()?;
-            let note_count = snapshot.conn.query_row("SELECT count(*) FROM notes", [], |r| r.get::<_, i64>(0)).ok()?;
-            Some(AnkiProfile { name: e.file_name().to_string_lossy().into_owned(), dir, note_count: note_count as usize })
+            let note_count = snapshot
+                .conn
+                .query_row("SELECT count(*) FROM notes", [], |r| r.get::<_, i64>(0))
+                .ok()?;
+            Some(AnkiProfile {
+                name: e.file_name().to_string_lossy().into_owned(),
+                dir,
+                note_count: note_count as usize,
+            })
         })
         .collect();
     profiles.sort_by(|a, b| a.name.cmp(&b.name));
@@ -74,7 +83,10 @@ pub fn find_profiles(base: &Path) -> Vec<AnkiProfile> {
 pub fn import_package(collection: &Collection, path: &Path) -> Result<ImportSummary, ImportError> {
     let file = std::fs::File::open(path)?;
     let mut zip = zip::ZipArchive::new(file).map_err(|_| ImportError::NotAnkiPackage)?;
-    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).collect();
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(|n| n.ok().map(|n| n.to_string()))
+        .collect();
     let version = match zip.by_name("meta") {
         Ok(mut meta) => {
             let mut bytes = Vec::new();
@@ -91,14 +103,19 @@ pub fn import_package(collection: &Collection, path: &Path) -> Result<ImportSumm
             ImportError::NotAnkiPackage
         });
     }
-    let mut entry = zip.by_name("collection.anki21b").map_err(|_| ImportError::NotAnkiPackage)?;
+    let mut entry = zip
+        .by_name("collection.anki21b")
+        .map_err(|_| ImportError::NotAnkiPackage)?;
     let mut db = tempfile::NamedTempFile::new()?;
     zstd::stream::copy_decode(&mut entry, db.as_file_mut())?;
     let conn = open_anki_db(db.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     import_from(collection, &conn)
 }
 
-pub fn import_profile(collection: &Collection, profile_dir: &Path) -> Result<ImportSummary, ImportError> {
+pub fn import_profile(
+    collection: &Collection,
+    profile_dir: &Path,
+) -> Result<ImportSummary, ImportError> {
     let snapshot = ProfileSnapshot::take(profile_dir)?;
     import_from(collection, &snapshot.conn)
 }
@@ -119,7 +136,10 @@ impl ProfileSnapshot {
                 std::fs::copy(&src, dir.path().join(format!("collection.anki2{suffix}")))?;
             }
         }
-        let conn = open_anki_db(&dir.path().join("collection.anki2"), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let conn = open_anki_db(
+            &dir.path().join("collection.anki2"),
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )?;
         Ok(Self { conn, _dir: dir })
     }
 }
@@ -146,9 +166,14 @@ fn read_varint(bytes: &[u8]) -> Option<u64> {
 fn open_anki_db(path: &Path, flags: OpenFlags) -> Result<Connection, ImportError> {
     let conn = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     // Anki's schema sorts names with a custom collation.
-    conn.create_collation("unicase", |a: &str, b: &str| a.to_lowercase().cmp(&b.to_lowercase()))?;
-    let has_notetypes: i64 =
-        conn.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'notetypes'", [], |r| r.get(0))?;
+    conn.create_collation("unicase", |a: &str, b: &str| {
+        a.to_lowercase().cmp(&b.to_lowercase())
+    })?;
+    let has_notetypes: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE name = 'notetypes'",
+        [],
+        |r| r.get(0),
+    )?;
     if has_notetypes == 0 {
         return Err(ImportError::LegacyPackage);
     }
@@ -164,7 +189,13 @@ fn import_from(collection: &Collection, anki: &Connection) -> Result<ImportSumma
     let mut note_types: HashMap<i64, NoteType> = HashMap::new();
     for row in anki
         .prepare("SELECT id, name, config FROM notetypes")?
-        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?)))?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Vec<u8>>(2)?,
+            ))
+        })?
     {
         let (id, name, config) = row?;
         // NotetypeConfig.kind is field 1; 1 means Cloze (Image Occlusion is Cloze too).
@@ -173,7 +204,10 @@ fn import_from(collection: &Collection, anki: &Connection) -> Result<ImportSumma
     }
 
     let mut deck_names: HashMap<i64, String> = HashMap::new();
-    for row in anki.prepare("SELECT id, name FROM decks")?.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))? {
+    for row in anki
+        .prepare("SELECT id, name FROM decks")?
+        .query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?
+    {
         let (id, name) = row?;
         // Anki stores the `::` between deck levels as \x1f.
         deck_names.insert(id, name.replace('\x1f', "::"));
@@ -185,11 +219,20 @@ fn import_from(collection: &Collection, anki: &Connection) -> Result<ImportSumma
     let mut card_note: HashMap<i64, i64> = HashMap::new();
     for row in anki
         .prepare("SELECT id, nid, did, odid FROM cards ORDER BY nid, ord")?
-        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)))?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
+            ))
+        })?
     {
         let (cid, nid, did, odid) = row?;
         card_note.insert(cid, nid);
-        note_deck.entry(nid).or_insert(if odid != 0 { odid } else { did });
+        note_deck
+            .entry(nid)
+            .or_insert(if odid != 0 { odid } else { did });
     }
 
     let mut summary = ImportSummary::default();
@@ -210,7 +253,9 @@ fn import_from(collection: &Collection, anki: &Connection) -> Result<ImportSumma
     })?;
     for row in rows {
         let (nid, guid, mid, modified_secs, tags, fields) = row?;
-        let skip = |summary: &mut ImportSummary, why: String| *summary.skipped.entry(why).or_insert(0) += 1;
+        let skip = |summary: &mut ImportSummary, why: String| {
+            *summary.skipped.entry(why).or_insert(0) += 1
+        };
         match note_types.get(&mid) {
             Some(t) if t.cloze => {
                 skip(&mut summary, format!("{} notes", t.name));
@@ -235,7 +280,11 @@ fn import_from(collection: &Collection, anki: &Connection) -> Result<ImportSumma
         }
         summary.media_replaced += front.media_replaced + back.media_replaced;
 
-        let deck_name = note_deck.get(&nid).and_then(|d| deck_names.get(d)).cloned().unwrap_or_else(|| "Default".into());
+        let deck_name = note_deck
+            .get(&nid)
+            .and_then(|d| deck_names.get(d))
+            .cloned()
+            .unwrap_or_else(|| "Default".into());
         let deck_id = match deck_ids.get(&deck_name.to_lowercase()) {
             Some(id) => *id,
             None => {
@@ -267,7 +316,12 @@ fn import_from(collection: &Collection, anki: &Connection) -> Result<ImportSumma
     let reviews = revlog.query_map([], |r| {
         Ok((
             r.get::<_, i64>(1)?,
-            Review { reviewed_ms: r.get(0)?, rating: r.get(2)?, duration_ms: r.get(3)?, kind: r.get(4)? },
+            Review {
+                reviewed_ms: r.get(0)?,
+                rating: r.get(2)?,
+                duration_ms: r.get(3)?,
+                kind: r.get(4)?,
+            },
         ))
     })?;
     for row in reviews {

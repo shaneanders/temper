@@ -14,9 +14,15 @@ pub enum OpenError {
     )]
     NotACollection { dir: PathBuf, entries: Vec<String> },
     #[error("couldn't create {}: {source}", .dir.display())]
-    Create { dir: PathBuf, source: std::io::Error },
+    Create {
+        dir: PathBuf,
+        source: std::io::Error,
+    },
     #[error("couldn't open the collection in {}: {source}", .dir.display())]
-    Collection { dir: PathBuf, source: collection::Error },
+    Collection {
+        dir: PathBuf,
+        source: collection::Error,
+    },
 }
 
 pub struct Opened {
@@ -30,30 +36,50 @@ const PROFILE_OFFER_KEY: &str = "anki_profile_offer";
 /// Opens the Collection in `dir`, creating it if `dir` is missing or empty.
 /// A non-empty folder without a Collection is left alone.
 pub fn open_or_create(dir: &Path) -> Result<Opened, OpenError> {
-    let collection_err = |source| OpenError::Collection { dir: dir.to_path_buf(), source };
+    let collection_err = |source| OpenError::Collection {
+        dir: dir.to_path_buf(),
+        source,
+    };
     let db = dir.join(DB_FILE);
     if db.exists() {
-        return Ok(Opened { collection: Collection::open(&db).map_err(collection_err)?, created: false });
+        return Ok(Opened {
+            collection: Collection::open(&db).map_err(collection_err)?,
+            created: false,
+        });
     }
     if dir.exists() {
         if !dir.is_dir() {
             return Err(OpenError::NotADirectory(dir.to_path_buf()));
         }
         let mut entries: Vec<String> = std::fs::read_dir(dir)
-            .map_err(|source| OpenError::Create { dir: dir.to_path_buf(), source })?
+            .map_err(|source| OpenError::Create {
+                dir: dir.to_path_buf(),
+                source,
+            })?
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         if !entries.is_empty() {
             entries.sort();
             entries.truncate(5);
-            return Err(OpenError::NotACollection { dir: dir.to_path_buf(), entries });
+            return Err(OpenError::NotACollection {
+                dir: dir.to_path_buf(),
+                entries,
+            });
         }
     }
-    std::fs::create_dir_all(dir).map_err(|source| OpenError::Create { dir: dir.to_path_buf(), source })?;
+    std::fs::create_dir_all(dir).map_err(|source| OpenError::Create {
+        dir: dir.to_path_buf(),
+        source,
+    })?;
     let collection = Collection::create(&db).map_err(collection_err)?;
-    collection.set_meta(PROFILE_OFFER_KEY, "pending").map_err(collection_err)?;
-    Ok(Opened { collection, created: true })
+    collection
+        .set_meta(PROFILE_OFFER_KEY, "pending")
+        .map_err(collection_err)?;
+    Ok(Opened {
+        collection,
+        created: true,
+    })
 }
 
 /// Whether the one-time "import your Anki profile" offer is still open.
@@ -94,6 +120,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(tmp.path().join("notes.txt"), "hi").unwrap();
         let err = open_or_create(tmp.path()).err().unwrap();
-        assert!(matches!(err, OpenError::NotACollection { ref entries, .. } if entries == &["notes.txt"]));
+        assert!(
+            matches!(err, OpenError::NotACollection { ref entries, .. } if entries == &["notes.txt"])
+        );
     }
 }

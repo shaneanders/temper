@@ -14,7 +14,13 @@ pub struct Practice {
 
 impl Practice {
     pub fn new(cards: Vec<CardId>, shuffled: bool) -> Self {
-        let mut p = Self { order: cards.clone(), cards, pos: 0, revealed: false, shuffled: false };
+        let mut p = Self {
+            order: cards.clone(),
+            cards,
+            pos: 0,
+            revealed: false,
+            shuffled: false,
+        };
         p.set_shuffled(shuffled);
         p
     }
@@ -106,7 +112,10 @@ mod tests {
         p.advance();
         assert_eq!((p.current(), p.revealed()), (Some(1), true));
         p.advance();
-        assert_eq!((p.current(), p.revealed(), p.progress()), (Some(2), false, (2, 2)));
+        assert_eq!(
+            (p.current(), p.revealed(), p.progress()),
+            (Some(2), false, (2, 2))
+        );
         p.advance();
         p.advance();
         assert!(p.finished());

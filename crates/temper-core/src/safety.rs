@@ -32,7 +32,18 @@ const MARKERS: &[(&str, &str)] = &[
 ];
 
 const NETWORK_FS: &[&str] = &[
-    "nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "glusterfs", "fuse.sshfs", "fuse.rclone", "fuse.s3fs",
+    "nfs",
+    "nfs4",
+    "cifs",
+    "smb3",
+    "smbfs",
+    "9p",
+    "afs",
+    "ceph",
+    "glusterfs",
+    "fuse.sshfs",
+    "fuse.rclone",
+    "fuse.s3fs",
 ];
 
 pub fn check(data_dir: &Path) -> Vec<Risk> {
@@ -55,7 +66,10 @@ fn sync_folder(dir: &Path) -> Option<Risk> {
     for ancestor in dir.ancestors() {
         for (marker, tool) in MARKERS {
             if ancestor.join(marker).exists() {
-                return Some(Risk::SyncFolder { tool, root: ancestor.to_path_buf() });
+                return Some(Risk::SyncFolder {
+                    tool,
+                    root: ancestor.to_path_buf(),
+                });
             }
         }
         // Nextcloud and ownCloud also leave `.sync_<id>.db` files at the root.
@@ -66,7 +80,10 @@ fn sync_folder(dir: &Path) -> Option<Risk> {
                 name.starts_with(".sync_") && name.ends_with(".db")
             })
         {
-            return Some(Risk::SyncFolder { tool: "Nextcloud/ownCloud", root: ancestor.to_path_buf() });
+            return Some(Risk::SyncFolder {
+                tool: "Nextcloud/ownCloud",
+                root: ancestor.to_path_buf(),
+            });
         }
     }
     None
@@ -78,8 +95,13 @@ fn filesystem_of(mountinfo: &str, path: &Path) -> Option<String> {
     let mut best: Option<(usize, String)> = None;
     for line in mountinfo.lines() {
         let fields: Vec<&str> = line.split(' ').collect();
-        let (Some(mount), Some(sep)) = (fields.get(4), fields.iter().position(|f| *f == "-")) else { continue };
-        let Some(fs_type) = fields.get(sep + 1) else { continue };
+        let (Some(mount), Some(sep)) = (fields.get(4), fields.iter().position(|f| *f == "-"))
+        else {
+            continue;
+        };
+        let Some(fs_type) = fields.get(sep + 1) else {
+            continue;
+        };
         let mount = unescape(mount);
         if path.starts_with(&mount) {
             let len = mount.as_os_str().len();
@@ -121,7 +143,13 @@ mod tests {
         std::fs::create_dir_all(tmp.path().join("sync/.stfolder")).unwrap();
         std::fs::create_dir_all(tmp.path().join("sync/notes/temper")).unwrap();
         let risk = sync_folder(&tmp.path().join("sync/notes/temper")).unwrap();
-        assert_eq!(risk, Risk::SyncFolder { tool: "Syncthing", root: tmp.path().join("sync") });
+        assert_eq!(
+            risk,
+            Risk::SyncFolder {
+                tool: "Syncthing",
+                root: tmp.path().join("sync")
+            }
+        );
         assert_eq!(sync_folder(&tmp.path().join("elsewhere")), None);
     }
 
@@ -131,7 +159,13 @@ mod tests {
 22 1 0:21 / / rw - btrfs /dev/root rw
 40 22 0:50 / /home/me/nas\\040share rw - nfs4 nas:/x rw
 ";
-        assert_eq!(filesystem_of(info, Path::new("/home/me/nas share/temper")).as_deref(), Some("nfs4"));
-        assert_eq!(filesystem_of(info, Path::new("/home/me/.local/share/temper")).as_deref(), Some("btrfs"));
+        assert_eq!(
+            filesystem_of(info, Path::new("/home/me/nas share/temper")).as_deref(),
+            Some("nfs4")
+        );
+        assert_eq!(
+            filesystem_of(info, Path::new("/home/me/.local/share/temper")).as_deref(),
+            Some("btrfs")
+        );
     }
 }

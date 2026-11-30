@@ -36,7 +36,11 @@ fn block_widget(block: &Block) -> gtk::Widget {
                     Some(n) => format!("{}.", n + i as u64),
                     None => "•".to_string(),
                 };
-                let marker = gtk::Label::builder().label(marker).valign(gtk::Align::Start).xalign(1.0).build();
+                let marker = gtk::Label::builder()
+                    .label(marker)
+                    .valign(gtk::Align::Start)
+                    .xalign(1.0)
+                    .build();
                 marker.set_width_chars(2);
                 let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
                 body.set_hexpand(true);
@@ -79,7 +83,8 @@ fn markup(spans: &[Span]) -> String {
     for span in spans {
         let mut text = glib::markup_escape_text(&span.text).to_string();
         if span.style.code {
-            text = format!("<span font_family=\"monospace\" background=\"#80808030\">{text}</span>");
+            text =
+                format!("<span font_family=\"monospace\" background=\"#80808030\">{text}</span>");
         }
         if span.style.bold {
             text = format!("<b>{text}</b>");

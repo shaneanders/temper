@@ -8,7 +8,10 @@ use relm4::{Component, ComponentParts, ComponentSender};
 use temper_core::anki::{self, ImportSummary};
 use temper_core::collection::{DB_FILE, Error as CollectionError};
 use temper_core::config::{self, Env};
-use temper_core::{Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, safety, startup};
+use temper_core::{
+    Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, safety,
+    startup,
+};
 
 use crate::practice::Practice;
 use crate::render::render;
@@ -96,7 +99,11 @@ impl Component for App {
     type Widgets = ();
 
     fn init_root() -> Self::Root {
-        adw::ApplicationWindow::builder().title("Temper").default_width(1200).default_height(780).build()
+        adw::ApplicationWindow::builder()
+            .title("Temper")
+            .default_width(1200)
+            .default_height(780)
+            .build()
     }
 
     fn init(_: (), window: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
@@ -120,9 +127,13 @@ impl Component for App {
             importing: false,
         };
 
-        let opened = config::load(&env).map_err(|e| e.to_string()).and_then(|config| {
-            startup::open_or_create(&config.data_dir).map(|o| (o, config.data_dir)).map_err(|e| e.to_string())
-        });
+        let opened = config::load(&env)
+            .map_err(|e| e.to_string())
+            .and_then(|config| {
+                startup::open_or_create(&config.data_dir)
+                    .map(|o| (o, config.data_dir))
+                    .map_err(|e| e.to_string())
+            });
         match opened {
             Ok((opened, data_dir)) => {
                 if let Some(risk) = safety::check(&data_dir).first() {
@@ -148,7 +159,10 @@ impl Component for App {
                 }
             }
         }
-        ComponentParts { model: app, widgets: () }
+        ComponentParts {
+            model: app,
+            widgets: (),
+        }
     }
 
     fn update(&mut self, msg: Msg, sender: ComponentSender<Self>, _root: &Self::Root) {
@@ -232,13 +246,22 @@ impl Component for App {
                     self.toast("Create a deck first");
                     return self.deck_name_dialog(None, &sender);
                 };
-                self.open_editor(EditMode::Add, CardDraft { deck_id: deck, ..Default::default() });
+                self.open_editor(
+                    EditMode::Add,
+                    CardDraft {
+                        deck_id: deck,
+                        ..Default::default()
+                    },
+                );
             }
             Msg::EditCard => {
                 if self.editor.is_some() || self.practice.is_some() {
                     return;
                 }
-                if let Some(card) = self.card.and_then(|id| self.cards.iter().find(|c| c.id == id)) {
+                if let Some(card) = self
+                    .card
+                    .and_then(|id| self.cards.iter().find(|c| c.id == id))
+                {
                     let draft = CardDraft {
                         deck_id: card.deck_id,
                         front: card.front.clone(),
@@ -259,7 +282,9 @@ impl Component for App {
                             self.refresh_decks();
                             self.refresh_cards();
                         }
-                        Err(CollectionError::NotFound) => self.toast("Its deck is gone, so the card can’t come back"),
+                        Err(CollectionError::NotFound) => {
+                            self.toast("Its deck is gone, so the card can’t come back")
+                        }
                         Err(e) => self.toast(&e.to_string()),
                     }
                 }
@@ -276,10 +301,14 @@ impl Component for App {
                     clear(&self.ui.preview_box);
                     let draft = self.editor_draft();
                     self.ui.preview_box.append(&face(&draft.front));
-                    self.ui.preview_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+                    self.ui
+                        .preview_box
+                        .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
                     self.ui.preview_box.append(&face(&draft.back));
                 }
-                self.ui.editor_stack.set_visible_child_name(if on { "preview" } else { "source" });
+                self.ui
+                    .editor_stack
+                    .set_visible_child_name(if on { "preview" } else { "source" });
             }
             Msg::Discard(then) => {
                 if self.editor.is_some() {
@@ -382,20 +411,31 @@ fn clear(container: &gtk::Box) {
 }
 
 fn describe_import(s: &ImportSummary) -> String {
-    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let plural =
+        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut lines = vec![format!("Added {}.", plural(s.cards_added, "card", "cards"))];
     if !s.decks_created.is_empty() {
         let names: Vec<String> = s.decks_created.iter().map(|d| format!("“{d}”")).collect();
-        lines.push(format!("Created {} {}.", if names.len() == 1 { "deck" } else { "decks" }, names.join(", ")));
+        lines.push(format!(
+            "Created {} {}.",
+            if names.len() == 1 { "deck" } else { "decks" },
+            names.join(", ")
+        ));
     }
     if s.already_imported > 0 {
-        lines.push(format!("Skipped {} already imported.", plural(s.already_imported, "card", "cards")));
+        lines.push(format!(
+            "Skipped {} already imported.",
+            plural(s.already_imported, "card", "cards")
+        ));
     }
     for (why, n) in &s.skipped {
         lines.push(format!("Skipped {n} {why} (not supported yet)."));
     }
     if s.reviews_imported > 0 {
-        lines.push(format!("Kept {} for future scheduling.", plural(s.reviews_imported, "past review", "past reviews")));
+        lines.push(format!(
+            "Kept {} for future scheduling.",
+            plural(s.reviews_imported, "past review", "past reviews")
+        ));
     }
     if s.media_replaced > 0 {
         lines.push(format!(
@@ -408,7 +448,9 @@ fn describe_import(s: &ImportSummary) -> String {
 
 impl App {
     fn coll(&self) -> &Collection {
-        self.coll.as_ref().expect("only used once the collection is open")
+        self.coll
+            .as_ref()
+            .expect("only used once the collection is open")
     }
 
     fn toast(&self, text: &str) {
@@ -478,7 +520,11 @@ impl App {
             Some(deck) => self.coll().cards(deck, &self.filter).unwrap_or_default(),
             None => Vec::new(),
         };
-        self.deck_total = self.decks.iter().find(|d| Some(d.id) == self.deck).map_or(0, |d| d.card_count);
+        self.deck_total = self
+            .decks
+            .iter()
+            .find(|d| Some(d.id) == self.deck)
+            .map_or(0, |d| d.card_count);
         if self.editor.is_none() && !self.cards.iter().any(|c| Some(c.id) == self.card) {
             self.card = None;
         }
@@ -494,7 +540,11 @@ impl App {
                 .build();
             let preview = temper_core::markdown::plain_preview(&card.front);
             let front = gtk::Label::builder()
-                .label(if preview.is_empty() { "(empty)" } else { &preview })
+                .label(if preview.is_empty() {
+                    "(empty)"
+                } else {
+                    &preview
+                })
                 .xalign(0.0)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .build();
@@ -518,21 +568,36 @@ impl App {
         if self.cards.is_empty() {
             if filtered {
                 ui.cards_empty.set_title("No Matches");
-                ui.cards_empty.set_description(Some("No card in this deck matches the search and tags."));
+                ui.cards_empty
+                    .set_description(Some("No card in this deck matches the search and tags."));
             } else {
                 ui.cards_empty.set_title("No Cards Yet");
-                ui.cards_empty.set_description(Some("Press Ctrl+N to write the first one."));
+                ui.cards_empty
+                    .set_description(Some("Press Ctrl+N to write the first one."));
             }
             ui.cards_stack.set_visible_child_name("empty");
         } else {
             ui.cards_stack.set_visible_child_name("list");
         }
-        let deck_name = self.decks.iter().find(|d| Some(d.id) == self.deck).map(|d| d.name.clone()).unwrap_or_default();
+        let deck_name = self
+            .decks
+            .iter()
+            .find(|d| Some(d.id) == self.deck)
+            .map(|d| d.name.clone())
+            .unwrap_or_default();
         ui.deck_title.set_title(&deck_name);
         let count = if filtered {
             format!("{} of {} cards", self.cards.len(), self.deck_total)
         } else {
-            format!("{} {}", self.deck_total, if self.deck_total == 1 { "card" } else { "cards" })
+            format!(
+                "{} {}",
+                self.deck_total,
+                if self.deck_total == 1 {
+                    "card"
+                } else {
+                    "cards"
+                }
+            )
         };
         ui.deck_title.set_subtitle(&count);
         ui.content_page.set_title(&deck_name);
@@ -544,11 +609,15 @@ impl App {
     fn select_rows(&self) {
         let ui = &self.ui;
         ui.updating.set(true);
-        let deck_row =
-            self.deck.and_then(|d| ui.deck_ids.borrow().iter().position(|x| *x == d)).and_then(|i| ui.deck_list.row_at_index(i as i32));
+        let deck_row = self
+            .deck
+            .and_then(|d| ui.deck_ids.borrow().iter().position(|x| *x == d))
+            .and_then(|i| ui.deck_list.row_at_index(i as i32));
         ui.deck_list.select_row(deck_row.as_ref());
-        let card_row =
-            self.card.and_then(|c| ui.card_ids.borrow().iter().position(|x| *x == c)).and_then(|i| ui.card_list.row_at_index(i as i32));
+        let card_row = self
+            .card
+            .and_then(|c| ui.card_ids.borrow().iter().position(|x| *x == c))
+            .and_then(|i| ui.card_list.row_at_index(i as i32));
         ui.card_list.select_row(card_row.as_ref());
         if let Some(row) = card_row {
             // Bring it into view once the list has its new size.
@@ -564,13 +633,14 @@ impl App {
         let ui = &self.ui;
         let editing = self.editor.is_some();
         let practising = self.practice.is_some();
-        ui.content_stack.set_visible_child_name(if self.decks.is_empty() {
-            "nodecks"
-        } else if practising {
-            "practice"
-        } else {
-            "browse"
-        });
+        ui.content_stack
+            .set_visible_child_name(if self.decks.is_empty() {
+                "nodecks"
+            } else if practising {
+                "practice"
+            } else {
+                "browse"
+            });
         ui.enable("new-card", !practising);
         ui.enable("rename-deck", self.deck.is_some());
         ui.enable("delete-deck", self.deck.is_some());
@@ -581,15 +651,30 @@ impl App {
         ui.enable("search", !practising);
         ui.deck_menu.set_sensitive(self.deck.is_some());
         ui.edit_button.set_visible(!editing && self.card.is_some());
-        ui.delete_button.set_visible(!editing && self.card.is_some());
+        ui.delete_button
+            .set_visible(!editing && self.card.is_some());
         ui.cancel_button.set_visible(editing);
         ui.save_button.set_visible(editing);
         ui.preview_toggle.set_visible(editing);
-        let adding = matches!(self.editor, Some(Editor { mode: EditMode::Add, .. }));
-        ui.save_button.set_label(if adding { "Add" } else { "Save" });
-        ui.save_button.set_tooltip_text(Some(if adding { "Add card (Ctrl+Enter)" } else { "Save card (Ctrl+Enter)" }));
+        let adding = matches!(
+            self.editor,
+            Some(Editor {
+                mode: EditMode::Add,
+                ..
+            })
+        );
+        ui.save_button
+            .set_label(if adding { "Add" } else { "Save" });
+        ui.save_button.set_tooltip_text(Some(if adding {
+            "Add card (Ctrl+Enter)"
+        } else {
+            "Save card (Ctrl+Enter)"
+        }));
         ui.detail_page.set_title(match self.editor {
-            Some(Editor { mode: EditMode::Add, .. }) => "New Card",
+            Some(Editor {
+                mode: EditMode::Add,
+                ..
+            }) => "New Card",
             Some(_) => "Edit Card",
             None => "Card",
         });
@@ -599,10 +684,14 @@ impl App {
         let ui = &self.ui;
         if self.editor.is_some() {
             ui.detail_stack.set_visible_child_name("edit");
-        } else if let Some(card) = self.card.and_then(|id| self.cards.iter().find(|c| c.id == id)) {
+        } else if let Some(card) = self
+            .card
+            .and_then(|id| self.cards.iter().find(|c| c.id == id))
+        {
             clear(&ui.detail_view);
             ui.detail_view.append(&face(&card.front));
-            ui.detail_view.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            ui.detail_view
+                .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             ui.detail_view.append(&face(&card.back));
             if !card.tags.is_empty() {
                 let tags = gtk::FlowBox::builder()
@@ -633,14 +722,18 @@ impl App {
         ui.front_buffer.set_text(&draft.front);
         ui.back_buffer.set_text(&draft.back);
         ui.front_buffer.place_cursor(&ui.front_buffer.end_iter());
-        ui.editor_tags.set_vocabulary(self.coll().tags().unwrap_or_default());
+        ui.editor_tags
+            .set_vocabulary(self.coll().tags().unwrap_or_default());
         ui.editor_tags.set_tags(&draft.tags);
         if let Some(i) = self.decks.iter().position(|d| d.id == draft.deck_id) {
             ui.deck_dropdown.set_selected(i as u32);
         }
         ui.preview_toggle.set_active(false);
         ui.editor_stack.set_visible_child_name("source");
-        self.editor = Some(Editor { mode, original: draft });
+        self.editor = Some(Editor {
+            mode,
+            original: draft,
+        });
         self.update_duplicate_warning();
         self.show_detail();
         self.ui.inner.set_show_content(true);
@@ -649,18 +742,26 @@ impl App {
 
     fn editor_draft(&self) -> CardDraft {
         let ui = &self.ui;
-        let text = |b: &sourceview5::Buffer| b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+        let text =
+            |b: &sourceview5::Buffer| b.text(&b.start_iter(), &b.end_iter(), false).to_string();
         let deck_id = self
             .decks
             .get(ui.deck_dropdown.selected() as usize)
             .map(|d| d.id)
             .or(self.editor.as_ref().map(|e| e.original.deck_id))
             .unwrap_or_default();
-        CardDraft { deck_id, front: text(&ui.front_buffer), back: text(&ui.back_buffer), tags: ui.editor_tags.tags() }
+        CardDraft {
+            deck_id,
+            front: text(&ui.front_buffer),
+            back: text(&ui.back_buffer),
+            tags: ui.editor_tags.tags(),
+        }
     }
 
     fn is_dirty(&self) -> bool {
-        self.editor.as_ref().is_some_and(|e| e.original != self.editor_draft())
+        self.editor
+            .as_ref()
+            .is_some_and(|e| e.original != self.editor_draft())
     }
 
     /// Closes the editor unless it has unsaved changes; then it asks, and
@@ -674,7 +775,10 @@ impl App {
             self.sync_state();
             return true;
         }
-        let dialog = adw::AlertDialog::new(Some("Discard Changes?"), Some("This card has changes that haven’t been saved."));
+        let dialog = adw::AlertDialog::new(
+            Some("Discard Changes?"),
+            Some("This card has changes that haven’t been saved."),
+        );
         dialog.add_response("keep", "Keep Editing");
         dialog.add_response("discard", "Discard");
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
@@ -682,7 +786,11 @@ impl App {
         dialog.set_close_response("keep");
         let s = sender.clone();
         dialog.connect_response(None, move |_, response| {
-            s.input(if response == "discard" { Msg::Discard(Box::new(then.clone())) } else { Msg::KeepEditing });
+            s.input(if response == "discard" {
+                Msg::Discard(Box::new(then.clone()))
+            } else {
+                Msg::KeepEditing
+            });
         });
         dialog.present(Some(&self.ui.window));
         false
@@ -696,13 +804,18 @@ impl App {
                 EditMode::Add => None,
             };
             !draft.front.trim().is_empty()
-                && self.coll().has_duplicate_front(draft.deck_id, &draft.front, except).unwrap_or(false)
+                && self
+                    .coll()
+                    .has_duplicate_front(draft.deck_id, &draft.front, except)
+                    .unwrap_or(false)
         });
         self.ui.duplicate_label.set_visible(duplicate);
     }
 
     fn save(&mut self) {
-        let Some(mode) = self.editor.as_ref().map(|e| e.mode) else { return };
+        let Some(mode) = self.editor.as_ref().map(|e| e.mode) else {
+            return;
+        };
         let draft = self.editor_draft();
         let result = match mode {
             EditMode::Add => self.coll().add_card(&draft),
@@ -717,7 +830,12 @@ impl App {
             }
             Err(e) => return self.toast(&e.to_string()),
         };
-        let deck_name = self.decks.iter().find(|d| d.id == draft.deck_id).map(|d| d.name.clone()).unwrap_or_default();
+        let deck_name = self
+            .decks
+            .iter()
+            .find(|d| d.id == draft.deck_id)
+            .map(|d| d.name.clone())
+            .unwrap_or_default();
         let elsewhere = Some(draft.deck_id) != self.deck;
         match mode {
             EditMode::Add => {
@@ -727,7 +845,11 @@ impl App {
                 self.ui.editor_tags.set_tags(&draft.tags);
                 self.ui.preview_toggle.set_active(false);
                 if let Some(editor) = &mut self.editor {
-                    editor.original = CardDraft { front: String::new(), back: String::new(), ..draft };
+                    editor.original = CardDraft {
+                        front: String::new(),
+                        back: String::new(),
+                        ..draft
+                    };
                 }
                 if elsewhere {
                     self.toast(&format!("Added to “{deck_name}”"));
@@ -761,10 +883,17 @@ impl App {
             Ok(deleted) => {
                 self.deleted = Some(deleted);
                 // Select the Card that took its place.
-                self.card = self.cards.get(position + 1).or_else(|| position.checked_sub(1).and_then(|p| self.cards.get(p))).map(|c| c.id);
+                self.card = self
+                    .cards
+                    .get(position + 1)
+                    .or_else(|| position.checked_sub(1).and_then(|p| self.cards.get(p)))
+                    .map(|c| c.id);
                 self.refresh_decks();
                 self.refresh_cards();
-                let toast = adw::Toast::builder().title("Card deleted").button_label("Undo").build();
+                let toast = adw::Toast::builder()
+                    .title("Card deleted")
+                    .button_label("Undo")
+                    .build();
                 let s = sender.clone();
                 toast.connect_button_clicked(move |_| s.input(Msg::UndoDelete));
                 self.ui.toasts.add_toast(toast);
@@ -776,8 +905,14 @@ impl App {
     // ----- decks -----
 
     fn deck_name_dialog(&self, rename: Option<DeckId>, sender: &ComponentSender<Self>) {
-        let current = rename.and_then(|id| self.decks.iter().find(|d| d.id == id)).map(|d| d.name.clone());
-        let (heading, ok) = if rename.is_some() { ("Rename Deck", "Rename") } else { ("New Deck", "Create") };
+        let current = rename
+            .and_then(|id| self.decks.iter().find(|d| d.id == id))
+            .map(|d| d.name.clone());
+        let (heading, ok) = if rename.is_some() {
+            ("Rename Deck", "Rename")
+        } else {
+            ("New Deck", "Create")
+        };
         let dialog = adw::AlertDialog::new(Some(heading), None);
         let entry = gtk::Entry::builder()
             .placeholder_text("Deck name")
@@ -816,7 +951,9 @@ impl App {
     }
 
     fn confirm_delete_deck(&mut self, sender: &ComponentSender<Self>) {
-        let Some(deck) = self.decks.iter().find(|d| Some(d.id) == self.deck).cloned() else { return };
+        let Some(deck) = self.decks.iter().find(|d| Some(d.id) == self.deck).cloned() else {
+            return;
+        };
         if deck.card_count == 0 {
             return sender.input(Msg::DoDeleteDeck(deck.id));
         }
@@ -826,7 +963,11 @@ impl App {
         let body = format!(
             "This also deletes its {} {}. This can’t be undone.",
             deck.card_count,
-            if deck.card_count == 1 { "card" } else { "cards" }
+            if deck.card_count == 1 {
+                "card"
+            } else {
+                "cards"
+            }
         );
         let dialog = adw::AlertDialog::new(Some(&format!("Delete “{}”?", deck.name)), Some(&body));
         dialog.add_response("cancel", "Cancel");
@@ -835,7 +976,9 @@ impl App {
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         let s = sender.clone();
-        dialog.connect_response(Some("delete"), move |_, _| s.input(Msg::DoDeleteDeck(deck.id)));
+        dialog.connect_response(Some("delete"), move |_, _| {
+            s.input(Msg::DoDeleteDeck(deck.id))
+        });
         dialog.present(Some(&self.ui.window));
     }
 
@@ -862,7 +1005,12 @@ impl App {
         };
         let p = self.practice.as_ref().expect("checked above");
         let ui = &self.ui;
-        let deck = self.decks.iter().find(|d| Some(d.id) == self.deck).map(|d| d.name.clone()).unwrap_or_default();
+        let deck = self
+            .decks
+            .iter()
+            .find(|d| Some(d.id) == self.deck)
+            .map(|d| d.name.clone())
+            .unwrap_or_default();
         ui.practice_title.set_title(&format!("Practice · {deck}"));
         let (pos, total) = p.progress();
         ui.practice_shuffle.set_active(p.shuffled());
@@ -874,8 +1022,13 @@ impl App {
                 clear(&ui.practice_back);
                 ui.practice_back.append(&render(&card.back));
                 ui.practice_revealer.set_reveal_child(p.revealed());
-                ui.practice_next.set_label(if p.revealed() { "Next" } else { "Show Back" });
-                ui.practice_hint.set_label(if p.revealed() { "Space for next" } else { "Space to show back" });
+                ui.practice_next
+                    .set_label(if p.revealed() { "Next" } else { "Show Back" });
+                ui.practice_hint.set_label(if p.revealed() {
+                    "Space for next"
+                } else {
+                    "Space to show back"
+                });
                 ui.practice_next.set_visible(true);
                 ui.practice_prev.set_sensitive(pos > 1);
                 ui.practice_stack.set_visible_child_name("card");
@@ -903,13 +1056,21 @@ impl App {
         filter.add_pattern("*.colpkg");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
-        let dialog = gtk::FileDialog::builder().title("Import Anki Package").modal(true).filters(&filters).build();
+        let dialog = gtk::FileDialog::builder()
+            .title("Import Anki Package")
+            .modal(true)
+            .filters(&filters)
+            .build();
         let s = sender.clone();
-        dialog.open(Some(&self.ui.window), gio::Cancellable::NONE, move |result| {
-            if let Some(path) = result.ok().and_then(|f| f.path()) {
-                s.input(Msg::Import(path));
-            }
-        });
+        dialog.open(
+            Some(&self.ui.window),
+            gio::Cancellable::NONE,
+            move |result| {
+                if let Some(path) = result.ok().and_then(|f| f.path()) {
+                    s.input(Msg::Import(path));
+                }
+            },
+        );
     }
 
     fn start_import(&mut self, sender: &ComponentSender<Self>, source: Source) {
@@ -921,13 +1082,15 @@ impl App {
         let db = self.db_path.clone();
         sender.spawn_oneshot_command(move || {
             // A second connection, so the window stays responsive meanwhile.
-            let result = Collection::open(&db).map_err(|e| e.to_string()).and_then(|c| {
-                match &source {
-                    Source::Package(path) => anki::import_package(&c, path),
-                    Source::Profile(dir) => anki::import_profile(&c, dir),
-                }
+            let result = Collection::open(&db)
                 .map_err(|e| e.to_string())
-            });
+                .and_then(|c| {
+                    match &source {
+                        Source::Package(path) => anki::import_package(&c, path),
+                        Source::Profile(dir) => anki::import_profile(&c, dir),
+                    }
+                    .map_err(|e| e.to_string())
+                });
             Cmd::Imported(result)
         });
     }
@@ -966,7 +1129,11 @@ impl App {
             if let Ok(c) = Collection::open(&db) {
                 startup::close_profile_offer(&c);
             }
-            if let Some(p) = response.strip_prefix('p').and_then(|i| i.parse::<usize>().ok()).and_then(|i| profiles.get(i)) {
+            if let Some(p) = response
+                .strip_prefix('p')
+                .and_then(|i| i.parse::<usize>().ok())
+                .and_then(|i| profiles.get(i))
+            {
                 s.input(Msg::ImportProfile(p.dir.clone()));
             }
         });

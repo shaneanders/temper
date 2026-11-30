@@ -40,11 +40,17 @@ impl TagEditor {
             .homogeneous(false)
             .build();
         root.add_css_class("tag-editor");
-        let entry = gtk::Entry::builder().placeholder_text(placeholder).hexpand(true).width_chars(12).build();
+        let entry = gtk::Entry::builder()
+            .placeholder_text(placeholder)
+            .hexpand(true)
+            .width_chars(12)
+            .build();
         entry.add_css_class("flat");
         root.append(&entry);
 
-        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Single).build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::Single)
+            .build();
         list.add_css_class("navigation-sidebar");
         let popover = gtk::Popover::builder()
             .child(&list)
@@ -55,7 +61,13 @@ impl TagEditor {
             .build();
         popover.set_parent(&entry);
 
-        let editor = Self { root, entry, popover, list, state: Rc::new(RefCell::new(State::default())) };
+        let editor = Self {
+            root,
+            entry,
+            popover,
+            list,
+            state: Rc::new(RefCell::new(State::default())),
+        };
         editor.connect_signals();
         editor
     }
@@ -130,7 +142,10 @@ impl TagEditor {
         remove.set_tooltip_text(Some(&format!("Remove {spelled}")));
         remove.set_focusable(false);
         chip.append(&remove);
-        let child = gtk::FlowBoxChild::builder().child(&chip).focusable(false).build();
+        let child = gtk::FlowBoxChild::builder()
+            .child(&chip)
+            .focusable(false)
+            .build();
         let entry_pos = self.state.borrow().chips.len() as i32;
         self.root.insert(&child, entry_pos);
 
@@ -147,7 +162,9 @@ impl TagEditor {
     fn remove_tag(&self, tag: &str) {
         let child = {
             let mut state = self.state.borrow_mut();
-            let Some(i) = state.tags.iter().position(|t| t == tag) else { return };
+            let Some(i) = state.tags.iter().position(|t| t == tag) else {
+                return;
+            };
             state.tags.remove(i);
             state.chips.remove(i)
         };
@@ -171,7 +188,9 @@ impl TagEditor {
     }
 
     fn accept_suggestion(&self, index: usize) {
-        let Some(tag) = self.state.borrow().suggestions.get(index).cloned() else { return };
+        let Some(tag) = self.state.borrow().suggestions.get(index).cloned() else {
+            return;
+        };
         self.entry.set_text("");
         if self.push_tag(&tag) {
             self.notify();
@@ -183,7 +202,10 @@ impl TagEditor {
         let typed = self.entry.text().to_string();
         let suggestions: Vec<String> = {
             let state = self.state.borrow();
-            suggest(&state.vocabulary, &typed, &state.tags, MAX_SUGGESTIONS).into_iter().map(|t| t.name.clone()).collect()
+            suggest(&state.vocabulary, &typed, &state.tags, MAX_SUGGESTIONS)
+                .into_iter()
+                .map(|t| t.name.clone())
+                .collect()
         };
         self.list.remove_all();
         for s in &suggestions {
@@ -299,7 +321,8 @@ impl TagEditor {
         self.entry.add_controller(keys);
 
         let this = self.clone();
-        self.list.connect_row_activated(move |_, row| this.accept_suggestion(row.index() as usize));
+        self.list
+            .connect_row_activated(move |_, row| this.accept_suggestion(row.index() as usize));
 
         let this = self.clone();
         let focus = gtk::EventControllerFocus::new();
@@ -307,7 +330,11 @@ impl TagEditor {
             let this = this.clone();
             // Let a click on a suggestion land before hiding them.
             glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
-                if !this.entry.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN) {
+                if !this
+                    .entry
+                    .state_flags()
+                    .contains(gtk::StateFlags::FOCUS_WITHIN)
+                {
                     this.commit_typed();
                 }
             });

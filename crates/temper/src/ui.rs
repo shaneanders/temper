@@ -113,11 +113,18 @@ pub const SHORTCUTS: &[(&str, &[&str], &str)] = &[
 ];
 
 fn header_button(icon: &str, tooltip: &str) -> gtk::Button {
-    gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).build()
+    gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .build()
 }
 
 fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder().child(child).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build()
+    gtk::ScrolledWindow::builder()
+        .child(child)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .build()
 }
 
 fn editor_view(buffer: &sourceview5::Buffer, min_height: i32) -> (sourceview5::View, gtk::Frame) {
@@ -150,7 +157,8 @@ fn markdown_buffer() -> sourceview5::Buffer {
     }
     let b = buffer.clone();
     style.connect_dark_notify(move |style| {
-        if let Some(s) = sourceview5::StyleSchemeManager::default().scheme(scheme(style.is_dark())) {
+        if let Some(s) = sourceview5::StyleSchemeManager::default().scheme(scheme(style.is_dark()))
+        {
             b.set_style_scheme(Some(&s));
         }
     });
@@ -192,7 +200,9 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     app.set_accels_for_action("window.close", &["<Control>w", "<Control>q"]);
 
     // ----- decks (left) -----
-    let deck_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Single).build();
+    let deck_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .build();
     deck_list.add_css_class("navigation-sidebar");
     let deck_ids: Rc<RefCell<Vec<DeckId>>> = Rc::default();
     {
@@ -218,9 +228,17 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .build();
     let deck_header = adw::HeaderBar::new();
     deck_header.pack_end(&main_menu);
-    let new_deck = gtk::Button::builder().label("New Deck").action_name("win.new-deck").build();
+    let new_deck = gtk::Button::builder()
+        .label("New Deck")
+        .action_name("win.new-deck")
+        .build();
     new_deck.add_css_class("flat");
-    let deck_bottom = gtk::Box::builder().margin_start(6).margin_end(6).margin_top(6).margin_bottom(6).build();
+    let deck_bottom = gtk::Box::builder()
+        .margin_start(6)
+        .margin_end(6)
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
     deck_bottom.append(&new_deck);
     let deck_toolbar = adw::ToolbarView::new();
     deck_toolbar.add_top_bar(&deck_header);
@@ -241,7 +259,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     let cards_header = adw::HeaderBar::builder().title_widget(&deck_title).build();
     cards_header.pack_end(&deck_menu);
 
-    let search = gtk::SearchEntry::builder().placeholder_text("Search cards").hexpand(true).build();
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Search cards")
+        .hexpand(true)
+        .build();
     {
         let s = sender.clone();
         search.connect_search_changed(move |e| s.input(Msg::Search(e.text().to_string())));
@@ -262,7 +283,9 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     filters.append(&search);
     filters.append(filter.widget());
 
-    let card_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Single).build();
+    let card_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .build();
     card_list.add_css_class("navigation-sidebar");
     let card_ids: Rc<RefCell<Vec<CardId>>> = Rc::default();
     {
@@ -276,16 +299,30 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
             }
         });
     }
-    let cards_empty = adw::StatusPage::builder().icon_name("view-paged-symbolic").build();
+    let cards_empty = adw::StatusPage::builder()
+        .icon_name("view-paged-symbolic")
+        .build();
     cards_empty.add_css_class("compact");
     let cards_stack = gtk::Stack::new();
     cards_stack.add_named(&scrolled(&card_list), Some("list"));
     cards_stack.add_named(&cards_empty, Some("empty"));
 
-    let add_card = gtk::Button::builder().label("New Card").action_name("win.new-card").build();
+    let add_card = gtk::Button::builder()
+        .label("New Card")
+        .action_name("win.new-card")
+        .build();
     add_card.add_css_class("suggested-action");
-    let practice_button = gtk::Button::builder().label("Practice").action_name("win.practice").build();
-    let cards_bottom = gtk::Box::builder().spacing(6).margin_start(6).margin_end(6).margin_top(6).margin_bottom(6).build();
+    let practice_button = gtk::Button::builder()
+        .label("Practice")
+        .action_name("win.practice")
+        .build();
+    let cards_bottom = gtk::Box::builder()
+        .spacing(6)
+        .margin_start(6)
+        .margin_end(6)
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
     cards_bottom.append(&add_card);
     cards_bottom.append(&gtk::Box::builder().hexpand(true).build());
     cards_bottom.append(&practice_button);
@@ -298,7 +335,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     let cards_page = adw::NavigationPage::new(&cards_toolbar, "Cards");
 
     // ----- card detail & editor (right) -----
-    let edit_button = gtk::Button::builder().label("Edit").action_name("win.edit-card").build();
+    let edit_button = gtk::Button::builder()
+        .label("Edit")
+        .action_name("win.edit-card")
+        .build();
     let delete_button = header_button("user-trash-symbolic", "Delete card (Delete)");
     {
         let send = input(Msg::DeleteCard);
@@ -309,7 +349,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         let send = input(Msg::Cancel);
         cancel_button.connect_clicked(move |_| send());
     }
-    let save_button = gtk::Button::builder().label("Save").action_name("win.save").build();
+    let save_button = gtk::Button::builder()
+        .label("Save")
+        .action_name("win.save")
+        .build();
     save_button.add_css_class("suggested-action");
     let preview_toggle = gtk::ToggleButton::builder()
         .icon_name("view-reveal-symbolic")
@@ -339,7 +382,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .margin_start(24)
         .margin_end(24)
         .build();
-    let detail_clamp = adw::Clamp::builder().maximum_size(760).child(&detail_view).build();
+    let detail_clamp = adw::Clamp::builder()
+        .maximum_size(760)
+        .child(&detail_view)
+        .build();
 
     // Editor
     let front_buffer = markdown_buffer();
@@ -373,7 +419,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         l.add_css_class("side-label");
         l
     };
-    let source = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    let source = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
     source.append(&side("FRONT"));
     source.append(&front_frame);
     source.append(&duplicate_label);
@@ -386,7 +435,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     deck_row.append(&side("DECK"));
     deck_row.append(&deck_dropdown);
     source.append(&deck_row);
-    let preview_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
+    let preview_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .build();
     let editor_stack = gtk::Stack::new();
     editor_stack.add_named(&source, Some("source"));
     editor_stack.add_named(&preview_box, Some("preview"));
@@ -436,14 +488,24 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         let send = input(Msg::ExitPractice);
         practice_exit.connect_clicked(move |_| send());
     }
-    let practice_header = adw::HeaderBar::builder().title_widget(&practice_title).build();
+    let practice_header = adw::HeaderBar::builder()
+        .title_widget(&practice_title)
+        .build();
     practice_header.pack_start(&practice_exit);
     practice_header.pack_end(&practice_shuffle);
-    let practice_front = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    let practice_front = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
     practice_front.add_css_class("card-face");
-    let practice_back = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
+    let practice_back = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .build();
     practice_back.add_css_class("card-face");
-    let back_with_rule = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
+    let back_with_rule = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .build();
     back_with_rule.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     back_with_rule.append(&practice_back);
     let practice_revealer = gtk::Revealer::builder()
@@ -462,8 +524,14 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .build();
     practice_card.append(&practice_front);
     practice_card.append(&practice_revealer);
-    let practice_clamp = adw::Clamp::builder().maximum_size(760).child(&practice_card).build();
-    let practice_prev = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Previous (←)").build();
+    let practice_clamp = adw::Clamp::builder()
+        .maximum_size(760)
+        .child(&practice_card)
+        .build();
+    let practice_prev = gtk::Button::builder()
+        .icon_name("go-previous-symbolic")
+        .tooltip_text("Previous (←)")
+        .build();
     {
         let send = input(Msg::PracticePrevious);
         practice_prev.connect_clicked(move |_| send());
@@ -475,20 +543,31 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         let send = input(Msg::PracticeAdvance);
         practice_next.connect_clicked(move |_| send());
     }
-    let practice_bottom = gtk::CenterBox::builder().margin_start(12).margin_end(12).margin_top(8).margin_bottom(8).build();
+    let practice_bottom = gtk::CenterBox::builder()
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(8)
+        .margin_bottom(8)
+        .build();
     practice_bottom.set_start_widget(Some(&practice_prev));
     practice_bottom.set_center_widget(Some(&practice_next));
     practice_bottom.set_end_widget(Some(&practice_hint));
 
-    let restart = gtk::Button::builder().label("Practice Again").halign(gtk::Align::Center).build();
+    let restart = gtk::Button::builder()
+        .label("Practice Again")
+        .halign(gtk::Align::Center)
+        .build();
     restart.add_css_class("pill");
     restart.add_css_class("suggested-action");
     {
         let send = input(Msg::PracticeRestart);
         restart.connect_clicked(move |_| send());
     }
-    let practice_done =
-        adw::StatusPage::builder().icon_name("object-select-symbolic").title("All Done").child(&restart).build();
+    let practice_done = adw::StatusPage::builder()
+        .icon_name("object-select-symbolic")
+        .title("All Done")
+        .child(&restart)
+        .build();
     let practice_stack = gtk::Stack::new();
     practice_stack.add_named(&scrolled(&practice_clamp), Some("card"));
     practice_stack.add_named(&practice_done, Some("done"));
@@ -517,18 +596,29 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     }
 
     // ----- no decks yet -----
-    let first_deck = gtk::Button::builder().label("New Deck").action_name("win.new-deck").build();
+    let first_deck = gtk::Button::builder()
+        .label("New Deck")
+        .action_name("win.new-deck")
+        .build();
     first_deck.add_css_class("pill");
     first_deck.add_css_class("suggested-action");
-    let first_import = gtk::Button::builder().label("Import Anki Package…").action_name("win.import").build();
+    let first_import = gtk::Button::builder()
+        .label("Import Anki Package…")
+        .action_name("win.import")
+        .build();
     first_import.add_css_class("pill");
-    let first_buttons = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+    let first_buttons = gtk::Box::builder()
+        .spacing(12)
+        .halign(gtk::Align::Center)
+        .build();
     first_buttons.append(&first_deck);
     first_buttons.append(&first_import);
     let no_decks = adw::StatusPage::builder()
         .icon_name("view-paged-symbolic")
         .title("No Decks Yet")
-        .description("Create a deck to start writing cards, or import a package exported from Anki.")
+        .description(
+            "Create a deck to start writing cards, or import a package exported from Anki.",
+        )
         .child(&first_buttons)
         .build();
     let no_decks_toolbar = adw::ToolbarView::new();
@@ -549,9 +639,15 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .build();
 
     // ----- window -----
-    let banner = adw::Banner::builder().button_label("Dismiss").revealed(false).build();
+    let banner = adw::Banner::builder()
+        .button_label("Dismiss")
+        .revealed(false)
+        .build();
     banner.connect_button_clicked(|b| b.set_revealed(false));
-    let error_page = adw::StatusPage::builder().icon_name("dialog-error-symbolic").title("Temper Can’t Start").build();
+    let error_page = adw::StatusPage::builder()
+        .icon_name("dialog-error-symbolic")
+        .title("Temper Can’t Start")
+        .build();
     let error_toolbar = adw::ToolbarView::new();
     error_toolbar.add_top_bar(&adw::HeaderBar::new());
     error_toolbar.set_content(Some(&error_page));
@@ -567,10 +663,14 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     window.set_content(Some(&toasts));
 
     // Collapse panes on narrow windows; the last matching breakpoint wins.
-    let medium = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 900sp").expect("valid condition"));
+    let medium = adw::Breakpoint::new(
+        adw::BreakpointCondition::parse("max-width: 900sp").expect("valid condition"),
+    );
     medium.add_setter(&inner, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(medium);
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 560sp").expect("valid condition"));
+    let narrow = adw::Breakpoint::new(
+        adw::BreakpointCondition::parse("max-width: 560sp").expect("valid condition"),
+    );
     narrow.add_setter(&inner, "collapsed", Some(&true.to_value()));
     narrow.add_setter(&outer, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(narrow);
@@ -609,12 +709,14 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     {
         let s = sender.clone();
         let drop = gtk::DropTarget::new(gio::File::static_type(), gdk::DragAction::COPY);
-        drop.connect_drop(move |_, value, _, _| match value.get::<gio::File>().ok().and_then(|f| f.path()) {
-            Some(path) => {
-                s.input(Msg::Import(path));
-                true
+        drop.connect_drop(move |_, value, _, _| {
+            match value.get::<gio::File>().ok().and_then(|f| f.path()) {
+                Some(path) => {
+                    s.input(Msg::Import(path));
+                    true
+                }
+                None => false,
             }
-            None => false,
         });
         window.add_controller(drop);
     }
@@ -682,7 +784,10 @@ pub fn shortcuts_dialog() -> adw::ShortcutsDialog {
     general.add(adw::ShortcutsItem::new("Close window", "<Control>w"));
     dialog.add(general);
     let practice = adw::ShortcutsSection::new(Some("Practice"));
-    practice.add(adw::ShortcutsItem::new("Show back, then next card", "space"));
+    practice.add(adw::ShortcutsItem::new(
+        "Show back, then next card",
+        "space",
+    ));
     practice.add(adw::ShortcutsItem::new("Next card", "Right"));
     practice.add(adw::ShortcutsItem::new("Previous card", "Left"));
     dialog.add(practice);

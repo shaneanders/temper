@@ -56,7 +56,10 @@ impl Tag {
             let rest = rest[1..].trim_start();
             let value = match rest.chars().next() {
                 Some(q @ ('"' | '\'')) => rest[1..].split(q).next().unwrap_or(""),
-                _ => rest.split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or(""),
+                _ => rest
+                    .split(|c: char| c.is_whitespace() || c == '>')
+                    .next()
+                    .unwrap_or(""),
             };
             return Some(html_escape::decode_html_entities(value).into_owned());
         }
@@ -73,13 +76,22 @@ fn parse_tag(s: &str) -> Option<(Tag, usize)> {
         Some(i) => (true, i),
         None => (false, inner),
     };
-    let name_len = inner.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(inner.len());
+    let name_len = inner
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(inner.len());
     if name_len == 0 || !inner.as_bytes()[0].is_ascii_alphabetic() {
         return None;
     }
     let name = inner[..name_len].to_ascii_lowercase();
     let attrs = inner[name_len..].trim_end_matches('/').to_string();
-    Some((Tag { name, closing, attrs }, end + 1))
+    Some((
+        Tag {
+            name,
+            closing,
+            attrs,
+        },
+        end + 1,
+    ))
 }
 
 #[derive(Default)]
@@ -97,7 +109,11 @@ impl Converter {
             return;
         }
         let decoded = html_escape::decode_html_entities(raw).replace('\u{a0}', " ");
-        let text = if self.in_pre > 0 { decoded } else { decoded.replace(['\r', '\n'], " ") };
+        let text = if self.in_pre > 0 {
+            decoded
+        } else {
+            decoded.replace(['\r', '\n'], " ")
+        };
         let text = self.replace_sounds(&text);
         self.out.push_str(&text);
     }
@@ -106,7 +122,9 @@ impl Converter {
         let mut out = String::new();
         let mut rest = text;
         while let Some(start) = rest.find("[sound:") {
-            let Some(len) = rest[start..].find(']') else { break };
+            let Some(len) = rest[start..].find(']') else {
+                break;
+            };
             out.push_str(&rest[..start]);
             out.push_str(&format!("[sound: {}]", &rest[start + 7..start + len]));
             self.media += 1;
@@ -174,7 +192,11 @@ impl Converter {
                 self.newline();
                 let depth = self.lists.len().saturating_sub(1);
                 self.out.push_str(&"   ".repeat(depth));
-                self.out.push_str(if self.lists.last() == Some(&true) { "1. " } else { "- " });
+                self.out.push_str(if self.lists.last() == Some(&true) {
+                    "1. "
+                } else {
+                    "- "
+                });
             }
             ("a", false) => {
                 self.links.push(t.attr("href").unwrap_or_default());
@@ -213,7 +235,10 @@ impl Converter {
             markdown.push('\n');
         }
         let markdown = markdown.trim_end_matches('\n').to_string();
-        Converted { markdown, media_replaced: self.media }
+        Converted {
+            markdown,
+            media_replaced: self.media,
+        }
     }
 }
 
@@ -228,7 +253,10 @@ mod tests {
     #[test]
     fn line_breaks_and_divs_become_lines() {
         assert_eq!(md("a<br>b<br><br>c"), "a\nb\n\nc");
-        assert_eq!(md("first<div>second</div><div><br></div><div>third</div>"), "first\nsecond\n\nthird");
+        assert_eq!(
+            md("first<div>second</div><div><br></div><div>third</div>"),
+            "first\nsecond\n\nthird"
+        );
         assert_eq!(md("1. Pre<br>2. Comp"), "1. Pre\n2. Comp");
     }
 
@@ -239,13 +267,22 @@ mod tests {
 
     #[test]
     fn inline_formatting_becomes_markdown() {
-        assert_eq!(md("<b>bold</b> <i>it</i> <code>$SHELL</code> <u>u</u>"), "**bold** *it* `$SHELL` u");
-        assert_eq!(md("<a href=\"https://x.org\">site</a>"), "[site](https://x.org)");
+        assert_eq!(
+            md("<b>bold</b> <i>it</i> <code>$SHELL</code> <u>u</u>"),
+            "**bold** *it* `$SHELL` u"
+        );
+        assert_eq!(
+            md("<a href=\"https://x.org\">site</a>"),
+            "[site](https://x.org)"
+        );
     }
 
     #[test]
     fn existing_markdown_and_globs_are_kept_verbatim() {
-        assert_eq!(md("Run `tr` on first_names.txt: ls [gpq]*"), "Run `tr` on first_names.txt: ls [gpq]*");
+        assert_eq!(
+            md("Run `tr` on first_names.txt: ls [gpq]*"),
+            "Run `tr` on first_names.txt: ls [gpq]*"
+        );
     }
 
     #[test]

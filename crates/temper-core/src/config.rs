@@ -14,7 +14,11 @@ pub struct Env {
 
 impl Env {
     pub fn from_process() -> Self {
-        let var = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
+        let var = |k: &str| {
+            std::env::var_os(k)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+        };
         Env {
             home: var("HOME").unwrap_or_else(|| PathBuf::from("/")),
             xdg_config_home: var("XDG_CONFIG_HOME"),
@@ -23,11 +27,15 @@ impl Env {
     }
 
     pub fn config_home(&self) -> PathBuf {
-        self.xdg_config_home.clone().unwrap_or_else(|| self.home.join(".config"))
+        self.xdg_config_home
+            .clone()
+            .unwrap_or_else(|| self.home.join(".config"))
     }
 
     pub fn data_home(&self) -> PathBuf {
-        self.xdg_data_home.clone().unwrap_or_else(|| self.home.join(".local/share"))
+        self.xdg_data_home
+            .clone()
+            .unwrap_or_else(|| self.home.join(".local/share"))
     }
 
     pub fn config_file(&self) -> PathBuf {
@@ -47,7 +55,10 @@ pub struct Config {
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("couldn't read {path}: {source}")]
-    Read { path: PathBuf, source: std::io::Error },
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     #[error("{path} isn't valid: {message}")]
     Invalid { path: PathBuf, message: String },
 }
@@ -79,7 +90,9 @@ pub fn load(env: &Env) -> Result<Config, ConfigError> {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&path, TEMPLATE));
             }
-            return Ok(Config { data_dir: env.default_data_dir() });
+            return Ok(Config {
+                data_dir: env.default_data_dir(),
+            });
         }
         Err(source) => return Err(ConfigError::Read { path, source }),
     };
@@ -87,12 +100,17 @@ pub fn load(env: &Env) -> Result<Config, ConfigError> {
 }
 
 pub fn parse(env: &Env, path: &Path, text: &str) -> Result<Config, ConfigError> {
-    let invalid = |message: String| ConfigError::Invalid { path: path.to_path_buf(), message };
+    let invalid = |message: String| ConfigError::Invalid {
+        path: path.to_path_buf(),
+        message,
+    };
     let raw: RawConfig = toml::from_str(text).map_err(|e| invalid(e.message().to_string()))?;
     let data_dir = match raw.data_dir {
         None => env.default_data_dir(),
         Some(s) => expand(env, &s).ok_or_else(|| {
-            invalid(format!("data_dir must be an absolute path or start with ~/ (got “{s}”)"))
+            invalid(format!(
+                "data_dir must be an absolute path or start with ~/ (got “{s}”)"
+            ))
         })?,
     };
     Ok(Config { data_dir })
@@ -115,7 +133,11 @@ mod tests {
     use super::*;
 
     fn env(dir: &Path) -> Env {
-        Env { home: dir.join("home"), xdg_config_home: Some(dir.join("cfg")), xdg_data_home: None }
+        Env {
+            home: dir.join("home"),
+            xdg_config_home: Some(dir.join("cfg")),
+            xdg_data_home: None,
+        }
     }
 
     #[test]
@@ -124,7 +146,10 @@ mod tests {
         let env = env(tmp.path());
         let config = load(&env).unwrap();
         assert_eq!(config.data_dir, tmp.path().join("home/.local/share/temper"));
-        assert_eq!(std::fs::read_to_string(tmp.path().join("cfg/temper/config.toml")).unwrap(), TEMPLATE);
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("cfg/temper/config.toml")).unwrap(),
+            TEMPLATE
+        );
         // The template itself parses to the defaults.
         assert_eq!(load(&env).unwrap(), config);
     }

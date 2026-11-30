@@ -13,5 +13,12 @@ fn main() {
     for deck in c.decks().unwrap() {
         println!("{} ({} cards)", deck.name, deck.card_count);
     }
-    println!("tags: {:?}", c.tags().unwrap().iter().map(|t| format!("{}×{}", t.name, t.count)).collect::<Vec<_>>());
+    println!(
+        "tags: {:?}",
+        c.tags()
+            .unwrap()
+            .iter()
+            .map(|t| format!("{}×{}", t.name, t.count))
+            .collect::<Vec<_>>()
+    );
 }

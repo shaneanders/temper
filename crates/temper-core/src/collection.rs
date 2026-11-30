@@ -212,7 +212,11 @@ impl Collection {
              FROM decks d ORDER BY d.name_key",
         )?;
         let rows = stmt.query_map([], |r| {
-            Ok(DeckSummary { id: r.get(0)?, name: r.get(1)?, card_count: r.get::<_, i64>(2)? as usize })
+            Ok(DeckSummary {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                card_count: r.get::<_, i64>(2)? as usize,
+            })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
@@ -227,7 +231,11 @@ impl Collection {
     pub fn find_deck(&self, name: &str) -> Result<Option<DeckId>> {
         Ok(self
             .conn
-            .query_row("SELECT id FROM decks WHERE name_key = ?1", [tag_key(name.trim())], |r| r.get(0))
+            .query_row(
+                "SELECT id FROM decks WHERE name_key = ?1",
+                [tag_key(name.trim())],
+                |r| r.get(0),
+            )
             .optional()?)
     }
 
@@ -285,7 +293,9 @@ impl Collection {
             let text_ok = text.is_empty()
                 || card.front.to_lowercase().contains(&text)
                 || card.back.to_lowercase().contains(&text);
-            let tags_ok = wanted.iter().all(|w| card.tags.iter().any(|t| &tag_key(t) == w));
+            let tags_ok = wanted
+                .iter()
+                .all(|w| card.tags.iter().any(|t| &tag_key(t) == w));
             if text_ok && tags_ok {
                 out.push(card);
             }
@@ -346,15 +356,26 @@ impl Collection {
     pub fn restore_card(&self, deleted: &DeletedCard) -> Result<()> {
         let c = &deleted.card;
         let tx = self.conn.unchecked_transaction()?;
-        let deck_exists: bool =
-            tx.query_row("SELECT count(*) FROM decks WHERE id = ?1", [c.deck_id], |r| r.get::<_, i64>(0))? > 0;
+        let deck_exists: bool = tx.query_row(
+            "SELECT count(*) FROM decks WHERE id = ?1",
+            [c.deck_id],
+            |r| r.get::<_, i64>(0),
+        )? > 0;
         if !deck_exists {
             return Err(Error::NotFound);
         }
         tx.execute(
             "INSERT INTO cards (id, guid, deck_id, front, back, created_ms, modified_ms)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![c.id, c.guid, c.deck_id, c.front, c.back, c.created_ms, c.modified_ms],
+            params![
+                c.id,
+                c.guid,
+                c.deck_id,
+                c.front,
+                c.back,
+                c.created_ms,
+                c.modified_ms
+            ],
         )?;
         set_card_tags(&tx, c.id, &c.tags)?;
         for r in &deleted.reviews {
@@ -365,7 +386,12 @@ impl Collection {
     }
 
     /// Whether another Card in the Deck has exactly this Front.
-    pub fn has_duplicate_front(&self, deck: DeckId, front: &str, except: Option<CardId>) -> Result<bool> {
+    pub fn has_duplicate_front(
+        &self,
+        deck: DeckId,
+        front: &str,
+        except: Option<CardId>,
+    ) -> Result<bool> {
         let n: i64 = self.conn.query_row(
             "SELECT count(*) FROM cards WHERE deck_id = ?1 AND trim(front) = ?2 AND id != ?3",
             params![deck, front.trim(), except.unwrap_or(-1)],
@@ -382,7 +408,12 @@ impl Collection {
             "SELECT t.name, count(*) FROM tags t JOIN card_tags ct ON ct.tag_id = t.id
              GROUP BY t.id ORDER BY count(*) DESC, t.name_key",
         )?;
-        let rows = stmt.query_map([], |r| Ok(TagUsage { name: r.get(0)?, count: r.get::<_, i64>(1)? as usize }))?;
+        let rows = stmt.query_map([], |r| {
+            Ok(TagUsage {
+                name: r.get(0)?,
+                count: r.get::<_, i64>(1)? as usize,
+            })
+        })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
@@ -391,7 +422,12 @@ impl Collection {
             "SELECT reviewed_ms, rating, duration_ms, kind FROM reviews WHERE card_id = ?1 ORDER BY reviewed_ms, id",
         )?;
         let rows = stmt.query_map([card], |r| {
-            Ok(Review { reviewed_ms: r.get(0)?, rating: r.get(1)?, duration_ms: r.get(2)?, kind: r.get(3)? })
+            Ok(Review {
+                reviewed_ms: r.get(0)?,
+                rating: r.get(1)?,
+                duration_ms: r.get(2)?,
+                kind: r.get(3)?,
+            })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
@@ -403,11 +439,22 @@ impl Collection {
     }
 
     pub(crate) fn card_guid_exists(&self, guid: &str) -> Result<bool> {
-        Ok(self.conn.query_row("SELECT count(*) FROM cards WHERE guid = ?1", [guid], |r| r.get::<_, i64>(0))? > 0)
+        Ok(self
+            .conn
+            .query_row("SELECT count(*) FROM cards WHERE guid = ?1", [guid], |r| {
+                r.get::<_, i64>(0)
+            })?
+            > 0)
     }
 
     /// Inserts a Card with a given GUID; the caller owns the transaction.
-    pub(crate) fn insert_card(&self, guid: &str, draft: &CardDraft, created_ms: i64, modified_ms: i64) -> Result<CardId> {
+    pub(crate) fn insert_card(
+        &self,
+        guid: &str,
+        draft: &CardDraft,
+        created_ms: i64,
+        modified_ms: i64,
+    ) -> Result<CardId> {
         insert_card(&self.conn, guid, draft, created_ms, modified_ms)
     }
 
@@ -430,7 +477,9 @@ impl Collection {
              WHERE ?1 IS NULL OR c.deck_id = ?1 ORDER BY ct.rowid",
         )?;
         let mut map: HashMap<CardId, Vec<String>> = HashMap::new();
-        for row in stmt.query_map([deck], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
+        for row in stmt.query_map([deck], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })? {
             let (card, tag) = row?;
             map.entry(card).or_default().push(tag);
         }
@@ -451,7 +500,13 @@ fn card_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
     })
 }
 
-fn insert_card(conn: &Connection, guid: &str, draft: &CardDraft, created_ms: i64, modified_ms: i64) -> Result<CardId> {
+fn insert_card(
+    conn: &Connection,
+    guid: &str,
+    draft: &CardDraft,
+    created_ms: i64,
+    modified_ms: i64,
+) -> Result<CardId> {
     check_draft(draft)?;
     conn.execute(
         "INSERT INTO cards (guid, deck_id, front, back, created_ms, modified_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -464,11 +519,19 @@ fn insert_card(conn: &Connection, guid: &str, draft: &CardDraft, created_ms: i64
 
 fn clean_deck_name(name: &str) -> Result<String> {
     let name = name.trim();
-    if name.is_empty() { Err(Error::EmptyDeckName) } else { Ok(name.to_string()) }
+    if name.is_empty() {
+        Err(Error::EmptyDeckName)
+    } else {
+        Ok(name.to_string())
+    }
 }
 
 fn check_draft(draft: &CardDraft) -> Result<()> {
-    if draft.front.trim().is_empty() { Err(Error::EmptyFront) } else { Ok(()) }
+    if draft.front.trim().is_empty() {
+        Err(Error::EmptyFront)
+    } else {
+        Ok(())
+    }
 }
 
 /// Replaces a Card's Tags. A Tag that already exists keeps its first spelling.
@@ -480,9 +543,10 @@ fn set_card_tags(conn: &Connection, card: CardId, tags: &[String]) -> Result<()>
             continue;
         }
         let key = tag_key(tag);
-        conn.execute("INSERT INTO tags (name, name_key) VALUES (?1, ?2) ON CONFLICT(name_key) DO NOTHING", params![
-            tag, key
-        ])?;
+        conn.execute(
+            "INSERT INTO tags (name, name_key) VALUES (?1, ?2) ON CONFLICT(name_key) DO NOTHING",
+            params![tag, key],
+        )?;
         conn.execute(
             "INSERT OR IGNORE INTO card_tags (card_id, tag_id) SELECT ?1, id FROM tags WHERE name_key = ?2",
             params![card, key],
@@ -492,7 +556,10 @@ fn set_card_tags(conn: &Connection, card: CardId, tags: &[String]) -> Result<()>
 }
 
 fn delete_unused_tags(conn: &Connection) -> Result<()> {
-    conn.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM card_tags)", [])?;
+    conn.execute(
+        "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM card_tags)",
+        [],
+    )?;
     Ok(())
 }
 
@@ -521,10 +588,16 @@ mod tests {
     fn deck_names_are_unique_ignoring_case() {
         let c = Collection::in_memory().unwrap();
         let a = c.create_deck("Docker").unwrap();
-        assert!(matches!(c.create_deck(" docker "), Err(Error::DuplicateDeck(_))));
+        assert!(matches!(
+            c.create_deck(" docker "),
+            Err(Error::DuplicateDeck(_))
+        ));
         assert!(matches!(c.create_deck("  "), Err(Error::EmptyDeckName)));
         let b = c.create_deck("Linux").unwrap();
-        assert!(matches!(c.rename_deck(b, "DOCKER"), Err(Error::DuplicateDeck(_))));
+        assert!(matches!(
+            c.rename_deck(b, "DOCKER"),
+            Err(Error::DuplicateDeck(_))
+        ));
         c.rename_deck(a, "docker").unwrap();
         assert_eq!(c.deck_name(a).unwrap(), "docker");
     }
@@ -536,10 +609,19 @@ mod tests {
         let one = c.add_card(&draft(d, "one", &["Linux"])).unwrap();
         let two = c.add_card(&draft(d, "two", &["linux", "shell"])).unwrap();
         assert_eq!(c.card(two).unwrap().tags, vec!["Linux", "shell"]);
-        assert_eq!(c.tags().unwrap(), vec![
-            TagUsage { name: "Linux".into(), count: 2 },
-            TagUsage { name: "shell".into(), count: 1 }
-        ]);
+        assert_eq!(
+            c.tags().unwrap(),
+            vec![
+                TagUsage {
+                    name: "Linux".into(),
+                    count: 2
+                },
+                TagUsage {
+                    name: "shell".into(),
+                    count: 1
+                }
+            ]
+        );
         c.delete_card(two).unwrap();
         c.update_card(one, &draft(d, "one", &[])).unwrap();
         assert!(c.tags().unwrap().is_empty());
@@ -549,14 +631,39 @@ mod tests {
     fn filtering_matches_text_ignoring_case_and_requires_all_tags() {
         let c = Collection::in_memory().unwrap();
         let d = c.create_deck("D").unwrap();
-        c.add_card(&draft(d, "What is systemd?", &["linux", "systemd"])).unwrap();
-        c.add_card(&draft(d, "What is ARG?", &["docker", "linux"])).unwrap();
-        let fronts = |f: CardFilter| c.cards(d, &f).unwrap().into_iter().map(|c| c.front).collect::<Vec<_>>();
-        assert_eq!(fronts(CardFilter { text: "SYSTEMD".into(), tags: vec![] }), vec!["What is systemd?"]);
-        assert_eq!(fronts(CardFilter { text: "".into(), tags: vec!["Linux".into()] }).len(), 2);
-        assert_eq!(fronts(CardFilter { text: "".into(), tags: vec!["linux".into(), "docker".into()] }), vec![
-            "What is ARG?"
-        ]);
+        c.add_card(&draft(d, "What is systemd?", &["linux", "systemd"]))
+            .unwrap();
+        c.add_card(&draft(d, "What is ARG?", &["docker", "linux"]))
+            .unwrap();
+        let fronts = |f: CardFilter| {
+            c.cards(d, &f)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.front)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            fronts(CardFilter {
+                text: "SYSTEMD".into(),
+                tags: vec![]
+            }),
+            vec!["What is systemd?"]
+        );
+        assert_eq!(
+            fronts(CardFilter {
+                text: "".into(),
+                tags: vec!["Linux".into()]
+            })
+            .len(),
+            2
+        );
+        assert_eq!(
+            fronts(CardFilter {
+                text: "".into(),
+                tags: vec!["linux".into(), "docker".into()]
+            }),
+            vec!["What is ARG?"]
+        );
     }
 
     #[test]
@@ -564,7 +671,12 @@ mod tests {
         let c = Collection::in_memory().unwrap();
         let d = c.create_deck("D").unwrap();
         let id = c.add_card(&draft(d, "front", &["a"])).unwrap();
-        let review = Review { reviewed_ms: 5, rating: 3, duration_ms: 1200, kind: 1 };
+        let review = Review {
+            reviewed_ms: 5,
+            rating: 3,
+            duration_ms: 1200,
+            kind: 1,
+        };
         c.insert_review(id, &review).unwrap();
         let before = c.card(id).unwrap();
         let deleted = c.delete_card(id).unwrap();
@@ -588,7 +700,10 @@ mod tests {
     fn front_is_required_and_duplicates_are_detectable() {
         let c = Collection::in_memory().unwrap();
         let d = c.create_deck("D").unwrap();
-        assert!(matches!(c.add_card(&draft(d, "  ", &[])), Err(Error::EmptyFront)));
+        assert!(matches!(
+            c.add_card(&draft(d, "  ", &[])),
+            Err(Error::EmptyFront)
+        ));
         let id = c.add_card(&draft(d, "Same", &[])).unwrap();
         assert!(c.has_duplicate_front(d, " Same ", None).unwrap());
         assert!(!c.has_duplicate_front(d, "Same", Some(id)).unwrap());

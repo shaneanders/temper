@@ -11,7 +11,9 @@ pub mod safety;
 pub mod startup;
 pub mod tags;
 
-pub use collection::{Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, TagUsage};
+pub use collection::{
+    Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, TagUsage,
+};
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()

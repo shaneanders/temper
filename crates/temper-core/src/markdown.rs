@@ -10,9 +10,18 @@ use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, T
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
     Paragraph(Vec<Span>),
-    Heading { level: u8, spans: Vec<Span> },
-    Code { lang: Option<String>, text: String },
-    List { start: Option<u64>, items: Vec<Vec<Block>> },
+    Heading {
+        level: u8,
+        spans: Vec<Span>,
+    },
+    Code {
+        lang: Option<String>,
+        text: String,
+    },
+    List {
+        start: Option<u64>,
+        items: Vec<Vec<Block>>,
+    },
     Quote(Vec<Block>),
     Rule,
 }
@@ -33,7 +42,10 @@ pub struct Span {
 }
 
 pub fn parse(markdown: &str) -> Vec<Block> {
-    let mut b = Builder { containers: vec![Container::Blocks(Vec::new())], ..Default::default() };
+    let mut b = Builder {
+        containers: vec![Container::Blocks(Vec::new())],
+        ..Default::default()
+    };
     for event in Parser::new_ext(markdown, Options::ENABLE_STRIKETHROUGH) {
         b.event(event);
     }
@@ -64,13 +76,20 @@ pub fn plain_preview(markdown: &str) -> String {
     }
     let mut out = String::new();
     text_of(&parse(markdown), &mut out);
-    out.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
+    out.lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 enum Container {
     Blocks(Vec<Block>),
     Quote(Vec<Block>),
-    List { start: Option<u64>, items: Vec<Vec<Block>> },
+    List {
+        start: Option<u64>,
+        items: Vec<Vec<Block>>,
+    },
     Item(Vec<Block>),
 }
 
@@ -113,7 +132,9 @@ impl Builder {
     fn start(&mut self, tag: Tag<'_>) {
         match tag {
             Tag::Paragraph => self.begin_inline(InlineKind::Paragraph),
-            Tag::Heading { level, .. } => self.begin_inline(InlineKind::Heading(heading_level(level))),
+            Tag::Heading { level, .. } => {
+                self.begin_inline(InlineKind::Heading(heading_level(level)))
+            }
             Tag::BlockQuote(_) => {
                 self.flush_inline();
                 self.containers.push(Container::Quote(Vec::new()));
@@ -121,16 +142,21 @@ impl Builder {
             Tag::CodeBlock(kind) => {
                 self.flush_inline();
                 let lang = match kind {
-                    CodeBlockKind::Fenced(info) => {
-                        info.split_whitespace().next().filter(|l| !l.is_empty()).map(str::to_string)
-                    }
+                    CodeBlockKind::Fenced(info) => info
+                        .split_whitespace()
+                        .next()
+                        .filter(|l| !l.is_empty())
+                        .map(str::to_string),
                     CodeBlockKind::Indented => None,
                 };
                 self.code = Some((lang, String::new()));
             }
             Tag::List(start) => {
                 self.flush_inline();
-                self.containers.push(Container::List { start, items: Vec::new() });
+                self.containers.push(Container::List {
+                    start,
+                    items: Vec::new(),
+                });
             }
             Tag::Item => {
                 self.flush_inline();
@@ -194,7 +220,12 @@ impl Builder {
             // Text in a tight list item, or an HTML block, has no paragraph.
             self.inline = Some((InlineKind::Paragraph, Vec::new()));
         }
-        let style = Style { bold: self.bold > 0, italic: self.italic > 0, strike: self.strike > 0, code };
+        let style = Style {
+            bold: self.bold > 0,
+            italic: self.italic > 0,
+            strike: self.strike > 0,
+            code,
+        };
         let link = self.link.clone();
         let (_, spans) = self.inline.as_mut().expect("just set");
         if let Some(last) = spans.last_mut()
@@ -204,7 +235,11 @@ impl Builder {
             last.text.push_str(text);
             return;
         }
-        spans.push(Span { text: text.to_string(), style, link });
+        spans.push(Span {
+            text: text.to_string(),
+            style,
+            link,
+        });
     }
 
     fn flush_inline(&mut self) {
@@ -256,7 +291,11 @@ mod tests {
     use super::*;
 
     fn plain(text: &str) -> Span {
-        Span { text: text.into(), style: Style::default(), link: None }
+        Span {
+            text: text.into(),
+            style: Style::default(),
+            link: None,
+        }
     }
 
     #[test]
@@ -267,7 +306,9 @@ mod tests {
     #[test]
     fn inline_styles_and_links() {
         let blocks = parse("**b** `c` [l](https://x.org)");
-        let Block::Paragraph(spans) = &blocks[0] else { panic!() };
+        let Block::Paragraph(spans) = &blocks[0] else {
+            panic!()
+        };
         assert!(spans[0].style.bold);
         assert!(spans[2].style.code);
         assert_eq!(spans[4].link.as_deref(), Some("https://x.org"));
@@ -275,20 +316,35 @@ mod tests {
 
     #[test]
     fn fenced_code_keeps_language() {
-        assert_eq!(parse("```sh\nls -l\n```"), vec![Block::Code { lang: Some("sh".into()), text: "ls -l".into() }]);
+        assert_eq!(
+            parse("```sh\nls -l\n```"),
+            vec![Block::Code {
+                lang: Some("sh".into()),
+                text: "ls -l".into()
+            }]
+        );
     }
 
     #[test]
     fn tight_and_ordered_lists() {
-        assert_eq!(parse("1. one\n2. two"), vec![Block::List {
-            start: Some(1),
-            items: vec![vec![Block::Paragraph(vec![plain("one")])], vec![Block::Paragraph(vec![plain("two")])]],
-        }]);
+        assert_eq!(
+            parse("1. one\n2. two"),
+            vec![Block::List {
+                start: Some(1),
+                items: vec![
+                    vec![Block::Paragraph(vec![plain("one")])],
+                    vec![Block::Paragraph(vec![plain("two")])]
+                ],
+            }]
+        );
     }
 
     #[test]
     fn raw_html_is_literal_text() {
-        assert_eq!(parse("a <b>x</b>"), vec![Block::Paragraph(vec![plain("a <b>x</b>")])]);
+        assert_eq!(
+            parse("a <b>x</b>"),
+            vec![Block::Paragraph(vec![plain("a <b>x</b>")])]
+        );
     }
 
     #[test]
