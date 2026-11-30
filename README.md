@@ -14,7 +14,7 @@ flatpak install --user temper-*.flatpak
 
 It needs the GNOME 49 runtime from Flathub, which Flatpak offers to install.
 
-**Tarball, for x86_64 Arch, Fedora 43+ and similar.** The binary is built on Fedora, so it needs glibc and GNOME 49 libraries at least that new. Unpack it and run `./install.sh` to install into `~/.local` (set `PREFIX` to install elsewhere). `./install.sh --uninstall` removes it again.
+**Tarball, for x86_64 Arch, current Fedora and similar.** The binary is built on the latest Fedora, so it needs glibc and GNOME libraries at least that new; each release's notes say which Fedora. Unpack it and run `./install.sh` to install into `~/.local` (set `PREFIX` to install elsewhere). `./install.sh --uninstall` removes it again.
 
 ### Where your cards live
 
