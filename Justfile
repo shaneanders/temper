@@ -3,6 +3,11 @@
 # Scratch config and Collection for manual testing, kept apart from the real ones.
 scratch := justfile_directory() / "target/scratch"
 
+# Where `just install` puts the app (binary in bin/, launcher in share/).
+prefix := env("PREFIX", env("HOME") / ".local")
+desktop := "io.github.shaneanders.Temper.desktop"
+icon := "share/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg"
+
 [private]
 default:
     @just --list
@@ -16,9 +21,44 @@ build:
 run *args:
     cargo run -p temper -- "$@"
 
-# Run every automated test
+# Build a release and install it for this user, with an app launcher entry and icon
+install: && refresh-icons
+    cargo build --release -p temper
+    install -Dm755 target/release/temper {{ quote(prefix / "bin/temper") }}
+    sed 's|^Exec=temper$|Exec={{ prefix }}/bin/temper|' crates/temper/data/{{ desktop }} \
+        | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
+    install -Dm644 crates/temper/data/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg {{ quote(prefix / icon) }}
+    @echo "Installed {{ prefix }}/bin/temper"
+
+# Remove what `just install` added (the Collection and config are kept)
+uninstall: && refresh-icons
+    rm -f {{ quote(prefix / "bin/temper") }} {{ quote(prefix / "share/applications" / desktop) }} \
+        {{ quote(prefix / icon) }}
+
+# Tell icon theme users that the hicolor theme changed. A cache that is already
+# there is rebuilt, or GTK would keep using it and miss the change; none is
+# created, since other installs that skip this step would leave it stale.
+# Without a cache tool this only warns: the install itself has succeeded.
+[private]
+refresh-icons:
+    #!/usr/bin/env sh
+    set -eu
+    dir={{ quote(prefix / "share/icons/hicolor") }}
+    [ -d "$dir" ] || exit 0
+    touch "$dir"
+    [ -f "$dir/icon-theme.cache" ] || exit 0
+    for tool in gtk4-update-icon-cache gtk-update-icon-cache; do
+        if command -v "$tool" >/dev/null; then
+            exec "$tool" --quiet --ignore-theme-index --force "$dir"
+        fi
+    done
+    echo "warning: no gtk4-update-icon-cache or gtk-update-icon-cache, so $dir/icon-theme.cache" \
+        "may be stale; install one and run it on that folder, or delete the cache" >&2
+
+# Run every automated test: Rust crates and the cooldown script
 test:
     cargo test --workspace
+    python3 -I scripts/test_cooldown_check.py
 
 # Format all code
 fmt:
@@ -32,8 +72,24 @@ fmt-check:
 clippy:
     cargo clippy --workspace --all-targets -- -D warnings
 
+# Licences, sources and advisories (needs network)
+deny:
+    cargo deny check
+
+# RustSec advisories (needs network)
+audit:
+    cargo audit
+
+# Check Cargo.lock against the 7-day cooldown (needs network)
+cooldown:
+    python3 -I scripts/cooldown_check.py
+
 # Everything CI would run, slowest last
-check: fmt-check clippy test
+check: fmt-check clippy test cooldown deny audit
+
+# Enable the repo's git hooks (once per clone)
+hooks:
+    git config core.hooksPath .githooks
 
 # Import an Anki Package or Profile into a throwaway Collection and print the summary
 import path:

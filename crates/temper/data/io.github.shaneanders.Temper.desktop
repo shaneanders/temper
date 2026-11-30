@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Temper
+Comment=Flashcards for spaced repetition practice
+Exec=temper
+Icon=io.github.shaneanders.Temper
+Terminal=false
+Categories=Education;
+Keywords=flashcards;anki;study;memory;spaced repetition;
+StartupNotify=true
+StartupWMClass=io.github.shaneanders.Temper
