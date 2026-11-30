@@ -7,6 +7,7 @@ scratch := justfile_directory() / "target/scratch"
 prefix := env("PREFIX", env("HOME") / ".local")
 desktop := "io.github.shaneanders.Temper.desktop"
 icon := "share/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg"
+metainfo := "share/metainfo/io.github.shaneanders.Temper.metainfo.xml"
 
 [private]
 default:
@@ -28,12 +29,33 @@ install: && refresh-icons
     sed 's|^Exec=temper$|Exec={{ prefix }}/bin/temper|' crates/temper/data/{{ desktop }} \
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
     install -Dm644 crates/temper/data/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg {{ quote(prefix / icon) }}
+    install -Dm644 crates/temper/data/io.github.shaneanders.Temper.metainfo.xml {{ quote(prefix / metainfo) }}
     @echo "Installed {{ prefix }}/bin/temper"
+
+# Build the release tarball into target/dist (what a tagged release attaches)
+dist:
+    #!/usr/bin/env sh
+    set -eu
+    version=$(cargo metadata --no-deps --format-version 1 \
+        | python3 -Ic 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+    name="temper-$version-$(uname -m)-linux"
+    stage="target/dist/$name"
+    cargo build --release --locked -p temper
+    rm -rf "$stage"
+    install -Dm755 target/release/temper "$stage/bin/temper"
+    install -Dm644 crates/temper/data/{{ desktop }} "$stage/share/applications/{{ desktop }}"
+    install -Dm644 crates/temper/data/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg "$stage/{{ icon }}"
+    install -Dm644 crates/temper/data/io.github.shaneanders.Temper.metainfo.xml "$stage/{{ metainfo }}"
+    install -Dm755 scripts/dist-install.sh "$stage/install.sh"
+    install -Dm644 LICENSE "$stage/LICENSE"
+    install -Dm644 README.md "$stage/README.md"
+    tar -C target/dist -czf "target/dist/$name.tar.gz" "$name"
+    echo "target/dist/$name.tar.gz"
 
 # Remove what `just install` added (the Collection and config are kept)
 uninstall: && refresh-icons
     rm -f {{ quote(prefix / "bin/temper") }} {{ quote(prefix / "share/applications" / desktop) }} \
-        {{ quote(prefix / icon) }}
+        {{ quote(prefix / icon) }} {{ quote(prefix / metainfo) }}
 
 # Tell icon theme users that the hicolor theme changed. A cache that is already
 # there is rebuilt, or GTK would keep using it and miss the change; none is
@@ -59,6 +81,7 @@ refresh-icons:
 test:
     cargo test --workspace
     python3 -I scripts/test_cooldown_check.py
+    python3 -I scripts/test_release_check.py
 
 # Format all code
 fmt:
@@ -86,6 +109,10 @@ cooldown:
 
 # Everything CI would run, slowest last
 check: fmt-check clippy test cooldown deny audit
+
+# Check a release tag (vX.Y.Z) matches Cargo.toml and the metainfo, before tagging
+release-check tag:
+    python3 -I scripts/release_check.py {{ quote(tag) }}
 
 # Enable the repo's git hooks (once per clone)
 hooks:

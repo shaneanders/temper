@@ -1,0 +1,13 @@
+# Only GitHub Actions: crates are updated by hand under the 7-day cooldown in
+# .cargo/config.toml. Actions get the same cooldown here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

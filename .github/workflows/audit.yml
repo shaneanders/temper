@@ -1,0 +1,16 @@
+# New RustSec advisories land without any commit here, so check main weekly.
+name: Audit
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    uses: ./.github/workflows/ci.yml
+    with:
+      recipes: deny audit

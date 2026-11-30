@@ -21,3 +21,7 @@ Test fixtures contain no real cards. `just fixtures` rebuilds them from real Ank
 Crates come only from crates.io, and Cargo resolves versions at least 7 days old (`.cargo/config.toml`). When `cargo update` or `cargo add` hits the cooldown, pick an older version. A younger one goes in `cooldown-exceptions.toml` only for a security fix the person has approved, with its reason.
 
 A new crate's licence must be in the `deny.toml` allow list. Ask the person before you add a licence to that list.
+
+## Releases
+
+A pushed `vX.Y.Z` tag publishes a GitHub Release (`.github/workflows/release.yml`). Bumping the version means changing `Cargo.toml` and adding a `<release>` to the metainfo; `just release-check vX.Y.Z` confirms both. See the README's "Releasing".

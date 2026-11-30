@@ -1,0 +1,43 @@
+# Flatpak build of Temper. The release workflow generates cargo-sources.json from
+# Cargo.lock next to this file before building; it is not committed.
+# The sandbox keeps its own Data Directory: see docs/adr/0003.
+id: io.github.shaneanders.Temper
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: temper
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Read-only, to find Anki Profiles to import.
+  - --filesystem=xdg-data/Anki2:ro
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/temper/cargo
+    CARGO_NET_OFFLINE: 'true'
+modules:
+  - name: temper
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --offline -p temper
+      - install -Dm755 target/release/temper /app/bin/temper
+      - install -Dm644 crates/temper/data/io.github.shaneanders.Temper.desktop
+        /app/share/applications/io.github.shaneanders.Temper.desktop
+      - install -Dm644 crates/temper/data/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg
+        /app/share/icons/hicolor/scalable/apps/io.github.shaneanders.Temper.svg
+      - install -Dm644 crates/temper/data/io.github.shaneanders.Temper.metainfo.xml
+        /app/share/metainfo/io.github.shaneanders.Temper.metainfo.xml
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+          - .flatpak-builder
+          - flatpak/build
+          - flatpak/repo
+      - cargo-sources.json

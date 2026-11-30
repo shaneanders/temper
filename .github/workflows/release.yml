@@ -1,0 +1,142 @@
+# A tag vX.Y.Z publishes a GitHub Release with a Flatpak bundle and a Linux
+# tarball, once the tag matches the recorded version and `just check` passes.
+# Tags with a suffix (v0.2.0-rc.1) become pre-releases.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the tag matches the version
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: check
+        run: python3 -I scripts/release_check.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      recipes: check
+      ref: ${{ github.ref }}
+
+  tarball:
+    needs: check
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    outputs:
+      built-on: ${{ steps.dist.outputs.built-on }}
+    steps:
+      - name: Install system packages
+        run: >-
+          dnf install -y --setopt=install_weak_deps=False
+          git gcc pkgconf-pkg-config python3 rustup tar gzip
+          gtk4-devel libadwaita-devel gtksourceview5-devel sqlite-devel
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: |
+          rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: just@1.59.0
+
+      - id: dist
+        run: |
+          just dist
+          . /etc/os-release
+          echo "built-on=$PRETTY_NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: target/dist/*.tar.gz
+          if-no-files-found: error
+
+  flatpak:
+    needs: check
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-49
+      # flatpak-builder sandboxes each build step with bubblewrap.
+      options: --privileged
+    env:
+      # flatpak-builder-tools at a fixed commit, checked by hash.
+      GENERATOR_URL: https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py
+      GENERATOR_SHA256: 0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate the AppStream metainfo
+        run: appstreamcli validate --no-net crates/temper/data/io.github.shaneanders.Temper.metainfo.xml
+
+      - name: Vendor crate sources from Cargo.lock
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/flatpak-cargo-generator.py" "$GENERATOR_URL"
+          echo "$GENERATOR_SHA256  $RUNNER_TEMP/flatpak-cargo-generator.py" | sha256sum -c -
+          python3 "$RUNNER_TEMP/flatpak-cargo-generator.py" Cargo.lock -o flatpak/cargo-sources.json
+
+      - name: Build the bundle
+        run: |
+          flatpak-builder --disable-rofiles-fuse --install-deps-from=flathub \
+            --repo="$RUNNER_TEMP/repo" --force-clean "$RUNNER_TEMP/build" \
+            flatpak/io.github.shaneanders.Temper.yml
+          mkdir -p dist
+          flatpak build-bundle "$RUNNER_TEMP/repo" "dist/temper-${GITHUB_REF_NAME#v}-x86_64.flatpak" \
+            io.github.shaneanders.Temper \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+
+  publish:
+    needs: [version, tarball, flatpak]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          BUILT_ON: ${{ needs.tarball.outputs.built-on }}
+        run: |
+          cat > notes.md <<EOF
+          ## Installing
+
+          **Flatpak (any distro):** download the \`.flatpak\` file, then run
+          \`flatpak install --user temper-*.flatpak\`. It needs the GNOME 49 runtime from
+          Flathub, which Flatpak offers to install. The Flatpak keeps its own Collection
+          in \`~/.var/app/io.github.shaneanders.Temper/\`, separate from any other install
+          of Temper; to bring cards across, copy \`collection.db\` over while Temper is closed.
+
+          **Tarball (x86_64):** built on $BUILT_ON, so it needs glibc and GNOME 49
+          libraries at least that new (current Arch or Fedora). Unpack it and run
+          \`./install.sh\` to install into \`~/.local\`. On older distros, use the Flatpak.
+          EOF
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag --title "Temper ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md --generate-notes "${flags[@]}"

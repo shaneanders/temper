@@ -1,2 +1,4 @@
 /target
 __pycache__/
+flatpak/cargo-sources.json
+.flatpak-builder/

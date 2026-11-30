@@ -1,0 +1,52 @@
+# Runs `just` recipes on Fedora, which ships the GTK4 and libadwaita 1.8+ the app
+# needs. By default the recipe is `check`, the same gate as "done" locally.
+# The audit and release workflows call this one with their own recipes.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      recipes:
+        description: Space-separated `just` recipes to run
+        type: string
+        default: check
+      ref:
+        description: Commit to check out
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  just:
+    name: just ${{ inputs.recipes || 'check' }}
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install system packages
+        run: >-
+          dnf install -y --setopt=install_weak_deps=False
+          git gcc pkgconf-pkg-config python3 rustup tar gzip
+          gtk4-devel libadwaita-devel gtksourceview5-devel sqlite-devel
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: just@1.59.0,cargo-deny@0.20.2,cargo-audit@0.22.2
+
+      - name: just ${{ inputs.recipes || 'check' }}
+        run: just ${{ inputs.recipes || 'check' }}
