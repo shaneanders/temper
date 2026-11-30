@@ -127,6 +127,88 @@ fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
         .build()
 }
 
+/// Lets the person drag the line between a split view's sidebar and its
+/// content to set the sidebar's width. `AdwNavigationSplitView` has no handle
+/// of its own, so a drag that starts on that line sets the widest the sidebar
+/// may be and the share of the view it takes.
+fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::NavigationPage) {
+    // How close to the line, in pixels, a drag must start.
+    const GRIP: f64 = 6.0;
+    // The narrowest the content may be squeezed to.
+    const MIN_CONTENT: f64 = 360.0;
+
+    let edge = {
+        let split = split.clone();
+        let sidebar = sidebar.clone();
+        move || -> Option<f64> {
+            if split.is_collapsed() {
+                return None;
+            }
+            let bounds = sidebar.compute_bounds(&split)?;
+            let x = if split.direction() == gtk::TextDirection::Rtl {
+                bounds.x()
+            } else {
+                bounds.x() + bounds.width()
+            };
+            Some(f64::from(x))
+        }
+    };
+
+    let motion = gtk::EventControllerMotion::new();
+    {
+        let split = split.clone();
+        let edge = edge.clone();
+        motion.connect_motion(move |_, x, _| {
+            let on_edge = edge().is_some_and(|e| (x - e).abs() <= GRIP);
+            split.set_cursor_from_name(on_edge.then_some("col-resize"));
+        });
+    }
+    {
+        let split = split.clone();
+        motion.connect_leave(move |_| split.set_cursor(None));
+    }
+    split.add_controller(motion);
+
+    let drag = gtk::GestureDrag::new();
+    drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let start_width = Rc::new(Cell::new(0.0));
+    {
+        let sidebar = sidebar.clone();
+        let start_width = start_width.clone();
+        drag.connect_drag_begin(move |g, x, _| {
+            if edge().is_some_and(|e| (x - e).abs() <= GRIP) {
+                start_width.set(f64::from(sidebar.width()));
+                g.set_state(gtk::EventSequenceState::Claimed);
+            } else {
+                g.set_state(gtk::EventSequenceState::Denied);
+            }
+        });
+    }
+    {
+        let split = split.clone();
+        drag.connect_drag_update(move |_, dx, _| {
+            let total = f64::from(split.width());
+            if total <= 0.0 {
+                return;
+            }
+            let dx = if split.direction() == gtk::TextDirection::Rtl {
+                -dx
+            } else {
+                dx
+            };
+            // The split view measures its sidebar in `sp`; the pointer in pixels.
+            let unit = split.sidebar_width_unit();
+            let px_per_unit = unit.to_px(1.0, Some(&split.settings()));
+            let narrowest = split.min_sidebar_width() * px_per_unit;
+            let widest = (total - MIN_CONTENT).max(narrowest);
+            let width = (start_width.get() + dx).clamp(narrowest, widest);
+            split.set_max_sidebar_width(width / px_per_unit);
+            split.set_sidebar_width_fraction(width / total);
+        });
+    }
+    split.add_controller(drag);
+}
+
 fn editor_view(buffer: &sourceview5::Buffer, min_height: i32) -> (sourceview5::View, gtk::Frame) {
     let view = sourceview5::View::builder()
         .buffer(buffer)
@@ -472,6 +554,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .max_sidebar_width(420.0)
         .sidebar_width_fraction(0.4)
         .build();
+    resizable_sidebar(&inner, &cards_page);
 
     // ----- practice -----
     let practice_title = adw::WindowTitle::new("Practice", "");
