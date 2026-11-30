@@ -49,9 +49,10 @@ pub struct AnkiProfile {
     pub note_count: usize,
 }
 
-/// Where Anki keeps its profiles: `$XDG_DATA_HOME/Anki2`.
+/// Where Anki keeps its profiles: `$XDG_DATA_HOME/Anki2` on the host, even when
+/// Temper runs in a Flatpak sandbox with its own `XDG_DATA_HOME`.
 pub fn anki_base_dir(env: &crate::config::Env) -> PathBuf {
-    env.data_home().join("Anki2")
+    env.host_data_home().join("Anki2")
 }
 
 /// Anki Profiles under `base`, by name.
@@ -345,5 +346,30 @@ mod tests {
         assert_eq!(package_version(&[0x08, 0x03]), 3);
         assert_eq!(package_version(&[]), 0);
         assert_eq!(read_varint(&[0x96, 0x01]), Some(150));
+    }
+
+    fn env(host_xdg_data_home: Option<&str>) -> crate::config::Env {
+        crate::config::Env {
+            home: PathBuf::from("/home/a"),
+            xdg_config_home: None,
+            xdg_data_home: Some(PathBuf::from("/home/a/.var/app/x/data")),
+            host_xdg_data_home: host_xdg_data_home.map(PathBuf::from),
+        }
+    }
+
+    #[test]
+    fn anki_base_dir_is_outside_the_flatpak_sandbox() {
+        assert_eq!(
+            anki_base_dir(&env(Some("/home/a/.local/share"))),
+            Path::new("/home/a/.local/share/Anki2")
+        );
+    }
+
+    #[test]
+    fn anki_base_dir_uses_xdg_data_home_outside_flatpak() {
+        assert_eq!(
+            anki_base_dir(&env(None)),
+            Path::new("/home/a/.var/app/x/data/Anki2")
+        );
     }
 }

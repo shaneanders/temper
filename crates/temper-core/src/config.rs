@@ -10,6 +10,9 @@ pub struct Env {
     pub home: PathBuf,
     pub xdg_config_home: Option<PathBuf>,
     pub xdg_data_home: Option<PathBuf>,
+    /// The host's `XDG_DATA_HOME`, which Flatpak passes in as `HOST_XDG_DATA_HOME`
+    /// while pointing `XDG_DATA_HOME` into the sandbox.
+    pub host_xdg_data_home: Option<PathBuf>,
 }
 
 impl Env {
@@ -23,6 +26,7 @@ impl Env {
             home: var("HOME").unwrap_or_else(|| PathBuf::from("/")),
             xdg_config_home: var("XDG_CONFIG_HOME"),
             xdg_data_home: var("XDG_DATA_HOME"),
+            host_xdg_data_home: var("HOST_XDG_DATA_HOME"),
         }
     }
 
@@ -36,6 +40,13 @@ impl Env {
         self.xdg_data_home
             .clone()
             .unwrap_or_else(|| self.home.join(".local/share"))
+    }
+
+    /// The data folder outside any Flatpak sandbox, where other apps keep their data.
+    pub fn host_data_home(&self) -> PathBuf {
+        self.host_xdg_data_home
+            .clone()
+            .unwrap_or_else(|| self.data_home())
     }
 
     pub fn config_file(&self) -> PathBuf {
@@ -137,6 +148,7 @@ mod tests {
             home: dir.join("home"),
             xdg_config_home: Some(dir.join("cfg")),
             xdg_data_home: None,
+            host_xdg_data_home: None,
         }
     }
 
