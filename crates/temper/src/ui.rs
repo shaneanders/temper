@@ -137,14 +137,16 @@ fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::Navigation
     // The narrowest the content may be squeezed to.
     const MIN_CONTENT: f64 = 360.0;
 
+    // The callbacks reach the split view through their controller, which it
+    // owns, and hold the sidebar weakly, so neither widget keeps itself alive.
+    let sidebar = sidebar.downgrade();
     let edge = {
-        let split = split.clone();
         let sidebar = sidebar.clone();
-        move || -> Option<f64> {
+        move |split: &adw::NavigationSplitView| -> Option<f64> {
             if split.is_collapsed() {
                 return None;
             }
-            let bounds = sidebar.compute_bounds(&split)?;
+            let bounds = sidebar.upgrade()?.compute_bounds(split)?;
             let x = if split.direction() == gtk::TextDirection::Rtl {
                 bounds.x()
             } else {
@@ -153,59 +155,72 @@ fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::Navigation
             Some(f64::from(x))
         }
     };
+    let split_of = |c: &gtk::EventController| {
+        c.widget()
+            .and_then(|w| w.downcast::<adw::NavigationSplitView>().ok())
+    };
 
     let motion = gtk::EventControllerMotion::new();
     {
-        let split = split.clone();
         let edge = edge.clone();
-        motion.connect_motion(move |_, x, _| {
-            let on_edge = edge().is_some_and(|e| (x - e).abs() <= GRIP);
+        motion.connect_motion(move |c, x, _| {
+            let Some(split) = split_of(c.upcast_ref()) else {
+                return;
+            };
+            let on_edge = edge(&split).is_some_and(|e| (x - e).abs() <= GRIP);
             split.set_cursor_from_name(on_edge.then_some("col-resize"));
         });
     }
-    {
-        let split = split.clone();
-        motion.connect_leave(move |_| split.set_cursor(None));
-    }
+    motion.connect_leave(move |c| {
+        if let Some(split) = split_of(c.upcast_ref()) {
+            split.set_cursor(None);
+        }
+    });
     split.add_controller(motion);
 
     let drag = gtk::GestureDrag::new();
     drag.set_propagation_phase(gtk::PropagationPhase::Capture);
     let start_width = Rc::new(Cell::new(0.0));
     {
-        let sidebar = sidebar.clone();
         let start_width = start_width.clone();
+        let sidebar = sidebar.clone();
         drag.connect_drag_begin(move |g, x, _| {
-            if edge().is_some_and(|e| (x - e).abs() <= GRIP) {
-                start_width.set(f64::from(sidebar.width()));
-                g.set_state(gtk::EventSequenceState::Claimed);
-            } else {
-                g.set_state(gtk::EventSequenceState::Denied);
+            let on_edge = split_of(g.upcast_ref())
+                .and_then(|split| edge(&split))
+                .is_some_and(|e| (x - e).abs() <= GRIP);
+            match sidebar.upgrade() {
+                Some(sidebar) if on_edge => {
+                    start_width.set(f64::from(sidebar.width()));
+                    g.set_state(gtk::EventSequenceState::Claimed);
+                }
+                _ => {
+                    g.set_state(gtk::EventSequenceState::Denied);
+                }
             }
         });
     }
-    {
-        let split = split.clone();
-        drag.connect_drag_update(move |_, dx, _| {
-            let total = f64::from(split.width());
-            if total <= 0.0 {
-                return;
-            }
-            let dx = if split.direction() == gtk::TextDirection::Rtl {
-                -dx
-            } else {
-                dx
-            };
-            // The split view measures its sidebar in `sp`; the pointer in pixels.
-            let unit = split.sidebar_width_unit();
-            let px_per_unit = unit.to_px(1.0, Some(&split.settings()));
-            let narrowest = split.min_sidebar_width() * px_per_unit;
-            let widest = (total - MIN_CONTENT).max(narrowest);
-            let width = (start_width.get() + dx).clamp(narrowest, widest);
-            split.set_max_sidebar_width(width / px_per_unit);
-            split.set_sidebar_width_fraction(width / total);
-        });
-    }
+    drag.connect_drag_update(move |g, dx, _| {
+        let Some(split) = split_of(g.upcast_ref()) else {
+            return;
+        };
+        let total = f64::from(split.width());
+        if total <= 0.0 {
+            return;
+        }
+        let dx = if split.direction() == gtk::TextDirection::Rtl {
+            -dx
+        } else {
+            dx
+        };
+        // The split view measures its sidebar in `sp`; the pointer in pixels.
+        let unit = split.sidebar_width_unit();
+        let px_per_unit = unit.to_px(1.0, Some(&split.settings()));
+        let narrowest = split.min_sidebar_width() * px_per_unit;
+        let widest = (total - MIN_CONTENT).max(narrowest);
+        let width = (start_width.get() + dx).clamp(narrowest, widest);
+        split.set_max_sidebar_width(width / px_per_unit);
+        split.set_sidebar_width_fraction(width / total);
+    });
     split.add_controller(drag);
 }
 
