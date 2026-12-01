@@ -27,6 +27,8 @@ Your Collection is a single file, `collection.db`, in the Data Directory:
 
 The Flatpak keeps its own Collection, separate from the other installs (see [ADR 0003](docs/adr/0003-flatpak-keeps-its-own-data-directory.md)). To switch between them, close Temper and copy `collection.db` across.
 
+Temper remembers how you left the window, such as the card list's width, in `~/.local/state/temper/state.toml` (`~/.var/app/io.github.shaneanders.Temper/.local/state/temper/state.toml` in the Flatpak). Deleting it only resets the layout.
+
 Both installs can import Anki Packages (`.apkg`, `.colpkg`), and both find the Anki Profiles that Anki keeps in `~/.local/share/Anki2`.
 
 ## Build from source

@@ -12,6 +12,7 @@ use relm4::ComponentSender;
 use relm4::adw::{self, prelude::*};
 use relm4::gtk::{self, gdk, gio, glib};
 use sourceview5::prelude::*;
+use temper_core::state::SidebarWidth;
 use temper_core::{CardId, DeckId};
 
 use crate::app::{App, Msg};
@@ -130,8 +131,13 @@ fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
 /// Lets the person drag the line between a split view's sidebar and its
 /// content to set the sidebar's width. `AdwNavigationSplitView` has no handle
 /// of its own, so a drag that starts on that line sets the widest the sidebar
-/// may be and the share of the view it takes.
-fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::NavigationPage) {
+/// may be and the share of the view it takes. `resized` gets the new width
+/// when a drag ends.
+fn resizable_sidebar(
+    split: &adw::NavigationSplitView,
+    sidebar: &adw::NavigationPage,
+    resized: impl Fn(SidebarWidth) + 'static,
+) {
     // How close to the line, in pixels, a drag must start.
     const GRIP: f64 = 6.0;
     // The narrowest the content may be squeezed to.
@@ -181,6 +187,7 @@ fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::Navigation
     let drag = gtk::GestureDrag::new();
     drag.set_propagation_phase(gtk::PropagationPhase::Capture);
     let start_width = Rc::new(Cell::new(0.0));
+    let moved = Rc::new(Cell::new(false));
     {
         let start_width = start_width.clone();
         let sidebar = sidebar.clone();
@@ -196,6 +203,20 @@ fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::Navigation
                 _ => {
                     g.set_state(gtk::EventSequenceState::Denied);
                 }
+            }
+        });
+    }
+    {
+        let moved = moved.clone();
+        drag.connect_drag_end(move |g, _, _| {
+            if !moved.replace(false) {
+                return;
+            }
+            if let Some(split) = split_of(g.upcast_ref()) {
+                resized(SidebarWidth {
+                    max: split.max_sidebar_width(),
+                    fraction: split.sidebar_width_fraction(),
+                });
             }
         });
     }
@@ -220,6 +241,7 @@ fn resizable_sidebar(split: &adw::NavigationSplitView, sidebar: &adw::Navigation
         let width = (start_width.get() + dx).clamp(narrowest, widest);
         split.set_max_sidebar_width(width / px_per_unit);
         split.set_sidebar_width_fraction(width / total);
+        moved.set(true);
     });
     split.add_controller(drag);
 }
@@ -569,7 +591,12 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .max_sidebar_width(420.0)
         .sidebar_width_fraction(0.4)
         .build();
-    resizable_sidebar(&inner, &cards_page);
+    {
+        let sender = sender.clone();
+        resizable_sidebar(&inner, &cards_page, move |width| {
+            sender.input(Msg::CardListResized(width));
+        });
+    }
 
     // ----- practice -----
     let practice_title = adw::WindowTitle::new("Practice", "");

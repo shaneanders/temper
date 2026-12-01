@@ -353,6 +353,7 @@ mod tests {
             home: PathBuf::from("/home/a"),
             xdg_config_home: None,
             xdg_data_home: Some(PathBuf::from("/home/a/.var/app/x/data")),
+            xdg_state_home: None,
             host_xdg_data_home: host_xdg_data_home.map(PathBuf::from),
         }
     }

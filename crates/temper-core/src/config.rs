@@ -10,6 +10,7 @@ pub struct Env {
     pub home: PathBuf,
     pub xdg_config_home: Option<PathBuf>,
     pub xdg_data_home: Option<PathBuf>,
+    pub xdg_state_home: Option<PathBuf>,
     /// The host's `XDG_DATA_HOME`, which Flatpak passes in as `HOST_XDG_DATA_HOME`
     /// while pointing `XDG_DATA_HOME` into the sandbox.
     pub host_xdg_data_home: Option<PathBuf>,
@@ -26,6 +27,7 @@ impl Env {
             home: var("HOME").unwrap_or_else(|| PathBuf::from("/")),
             xdg_config_home: var("XDG_CONFIG_HOME"),
             xdg_data_home: var("XDG_DATA_HOME"),
+            xdg_state_home: var("XDG_STATE_HOME"),
             host_xdg_data_home: var("HOST_XDG_DATA_HOME"),
         }
     }
@@ -42,6 +44,12 @@ impl Env {
             .unwrap_or_else(|| self.home.join(".local/share"))
     }
 
+    pub fn state_home(&self) -> PathBuf {
+        self.xdg_state_home
+            .clone()
+            .unwrap_or_else(|| self.home.join(".local/state"))
+    }
+
     /// The data folder outside any Flatpak sandbox, where other apps keep their data.
     pub fn host_data_home(&self) -> PathBuf {
         self.host_xdg_data_home
@@ -51,6 +59,10 @@ impl Env {
 
     pub fn config_file(&self) -> PathBuf {
         self.config_home().join("temper/config.toml")
+    }
+
+    pub fn state_file(&self) -> PathBuf {
+        self.state_home().join("temper/state.toml")
     }
 
     pub fn default_data_dir(&self) -> PathBuf {
@@ -148,6 +160,7 @@ mod tests {
             home: dir.join("home"),
             xdg_config_home: Some(dir.join("cfg")),
             xdg_data_home: None,
+            xdg_state_home: None,
             host_xdg_data_home: None,
         }
     }

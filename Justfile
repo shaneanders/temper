@@ -122,14 +122,15 @@ hooks:
 import path:
     cargo run -p temper-core --example import -- {{ quote(path) }}
 
-# Open the app with a scratch config and Collection
+# Open the app with a scratch config, Collection and window state
 [positional-arguments]
 scratch *args:
-    mkdir -p {{ quote(scratch / "config") }} {{ quote(scratch / "data") }}
+    mkdir -p {{ quote(scratch / "config") }} {{ quote(scratch / "data") }} {{ quote(scratch / "state") }}
     XDG_CONFIG_HOME={{ quote(scratch / "config") }} XDG_DATA_HOME={{ quote(scratch / "data") }} \
+        XDG_STATE_HOME={{ quote(scratch / "state") }} \
         cargo run -p temper -- "$@"
 
-# Delete the scratch config and Collection
+# Delete the scratch config, Collection and window state
 reset-scratch:
     rm -rf {{ quote(scratch) }}
 
