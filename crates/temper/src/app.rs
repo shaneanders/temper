@@ -8,6 +8,7 @@ use relm4::{Component, ComponentParts, ComponentSender};
 use temper_core::anki::{self, ImportSummary};
 use temper_core::collection::{DB_FILE, Error as CollectionError};
 use temper_core::config::{self, Env};
+use temper_core::state::{self, SidebarWidth, State};
 use temper_core::{
     Card, CardDraft, CardFilter, CardId, Collection, DeckId, DeckSummary, DeletedCard, safety,
     startup,
@@ -54,6 +55,8 @@ pub enum Msg {
     FocusSearch,
     ShowShortcuts,
     Escape,
+    /// The card list was dragged to a new width.
+    CardListResized(SidebarWidth),
 }
 
 #[derive(Debug)]
@@ -76,6 +79,8 @@ struct Editor {
 pub struct App {
     ui: Ui,
     env: Env,
+    /// How the window was left, saved again whenever it changes.
+    state: State,
     coll: Option<Collection>,
     db_path: PathBuf,
     decks: Vec<DeckSummary>,
@@ -110,9 +115,15 @@ impl Component for App {
         relm4::set_global_css(ui::CSS);
         let ui = ui::build(&window, &sender);
         let env = Env::from_process();
+        let state = state::load(&env);
+        if let Some(width) = state.card_list {
+            ui.inner.set_max_sidebar_width(width.max);
+            ui.inner.set_sidebar_width_fraction(width.fraction);
+        }
         let mut app = App {
             ui,
             env: env.clone(),
+            state,
             coll: None,
             db_path: PathBuf::new(),
             decks: Vec::new(),
@@ -356,6 +367,11 @@ impl Component for App {
                 }
             }
             Msg::ShowShortcuts => ui::shortcuts_dialog().present(Some(&self.ui.window)),
+            Msg::CardListResized(width) => {
+                self.state.card_list = Some(width);
+                // Losing the width isn't worth interrupting the person over.
+                let _ = state::save(&self.env, &self.state);
+            }
             Msg::Escape => {
                 if self.practice.is_some() {
                     sender.input(Msg::ExitPractice);
