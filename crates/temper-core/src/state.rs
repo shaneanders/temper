@@ -29,9 +29,15 @@ impl SidebarWidth {
     /// Wider than any screen, but small enough that the split view's layout,
     /// which works in whole pixels, can't overflow.
     const WIDEST: f64 = 10_000.0;
+    /// The split view divides by `1 - fraction` to size itself, so the share
+    /// must stay clear of 1. A drag leaves room for the card, so it only
+    /// passes this on a window over 36,000 pixels wide.
+    const LARGEST_SHARE: f64 = 0.99;
 
     fn is_valid(&self) -> bool {
-        self.max > 0.0 && self.max <= Self::WIDEST && (0.0..=1.0).contains(&self.fraction)
+        self.max > 0.0
+            && self.max <= Self::WIDEST
+            && (0.0..=Self::LARGEST_SHARE).contains(&self.fraction)
     }
 }
 
@@ -108,6 +114,9 @@ mod tests {
         assert_eq!(load(&env), State::default());
 
         std::fs::write(&path, "[card_list]\nmax = 1e100\nfraction = 0.4\n").unwrap();
+        assert_eq!(load(&env), State::default());
+
+        std::fs::write(&path, "[card_list]\nmax = 400.0\nfraction = 1.0\n").unwrap();
         assert_eq!(load(&env), State::default());
 
         std::fs::write(&path, "[card_list]\nmax = 400.0\nfraction = 7.0\n").unwrap();
