@@ -78,6 +78,8 @@ pub struct Ui {
     pub practice_title: adw::WindowTitle,
     pub practice_stack: gtk::Stack,
     pub practice_front: gtk::Box,
+    /// The current Card's Tags, between its Front and Back.
+    pub practice_tags: gtk::Box,
     pub practice_back: gtk::Box,
     pub practice_revealer: gtk::Revealer,
     pub practice_hint: gtk::Label,
@@ -622,6 +624,9 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .orientation(gtk::Orientation::Vertical)
         .build();
     practice_front.add_css_class("card-face");
+    let practice_tags = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
     let practice_back = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
@@ -648,6 +653,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .margin_end(24)
         .build();
     practice_card.append(&practice_front);
+    practice_card.append(&practice_tags);
     practice_card.append(&practice_revealer);
     let practice_clamp = adw::Clamp::builder()
         .maximum_size(760)
@@ -886,6 +892,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         practice_title,
         practice_stack,
         practice_front,
+        practice_tags,
         practice_back,
         practice_revealer,
         practice_hint,

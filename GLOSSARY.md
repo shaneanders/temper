@@ -27,7 +27,7 @@ The answer side of a Card, revealed after the Front.
 _Avoid_: answer, field
 
 **Tag**:
-A label attached to Cards. Tags ignore case, contain no whitespace, and are shared across the whole Collection.
+A label attached to Cards, used to organise them and to give their Front context, such as which system a question is about. Tags ignore case, contain no whitespace, and are shared across the whole Collection.
 _Avoid_: label, category
 
 ### Studying
