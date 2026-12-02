@@ -100,10 +100,22 @@ impl TagEditor {
         let mut tags = self.state.borrow().tags.clone();
         for t in parse_tags(&self.entry.text()) {
             if !tags.iter().any(|x| tag_key(x) == tag_key(&t)) {
-                tags.push(t);
+                tags.push(self.spelling(&t));
             }
         }
         tags
+    }
+
+    /// The Collection's spelling of a Tag, or `raw` if the Collection lacks it.
+    fn spelling(&self, raw: &str) -> String {
+        let key = tag_key(raw);
+        self.state
+            .borrow()
+            .vocabulary
+            .iter()
+            .find(|t| tag_key(&t.name) == key)
+            .map(|t| t.name.clone())
+            .unwrap_or_else(|| raw.to_string())
     }
 
     pub fn connect_changed(&self, f: impl Fn(Vec<String>) + 'static) {
@@ -124,14 +136,7 @@ impl TagEditor {
         if key.is_empty() || self.state.borrow().tags.iter().any(|t| tag_key(t) == key) {
             return false;
         }
-        let spelled = self
-            .state
-            .borrow()
-            .vocabulary
-            .iter()
-            .find(|t| tag_key(&t.name) == key)
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| raw.to_string());
+        let spelled = self.spelling(raw);
 
         let chip = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         chip.add_css_class("tag-chip");
