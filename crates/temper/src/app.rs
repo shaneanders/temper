@@ -316,6 +316,9 @@ impl Component for App {
                         .preview_box
                         .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
                     self.ui.preview_box.append(&face(&draft.back));
+                    if let Some(tags) = tag_pills(&draft.tags) {
+                        self.ui.preview_box.append(&tags);
+                    }
                 }
                 self.ui
                     .editor_stack
@@ -418,6 +421,25 @@ fn face(md: &str) -> gtk::Box {
     let b = render(md);
     b.add_css_class("card-face");
     b
+}
+
+/// A Card's Tags as a row of pills, or `None` if it has none.
+fn tag_pills(tags: &[String]) -> Option<gtk::FlowBox> {
+    if tags.is_empty() {
+        return None;
+    }
+    let row = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(6)
+        .row_spacing(6)
+        .max_children_per_line(32)
+        .build();
+    for t in tags {
+        let pill = gtk::Label::new(Some(t));
+        pill.add_css_class("tag-pill");
+        row.append(&pill);
+    }
+    Some(row)
 }
 
 fn clear(container: &gtk::Box) {
@@ -709,18 +731,7 @@ impl App {
             ui.detail_view
                 .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             ui.detail_view.append(&face(&card.back));
-            if !card.tags.is_empty() {
-                let tags = gtk::FlowBox::builder()
-                    .selection_mode(gtk::SelectionMode::None)
-                    .column_spacing(6)
-                    .row_spacing(6)
-                    .max_children_per_line(32)
-                    .build();
-                for t in &card.tags {
-                    let pill = gtk::Label::new(Some(t));
-                    pill.add_css_class("tag-pill");
-                    tags.append(&pill);
-                }
+            if let Some(tags) = tag_pills(&card.tags) {
                 ui.detail_view.append(&tags);
             }
             ui.detail_stack.set_visible_child_name("view");
@@ -1035,6 +1046,12 @@ impl App {
                 ui.practice_title.set_subtitle(&format!("{pos} of {total}"));
                 clear(&ui.practice_front);
                 ui.practice_front.append(&render(&card.front));
+                clear(&ui.practice_tags);
+                let tags = tag_pills(&card.tags);
+                ui.practice_tags.set_visible(tags.is_some());
+                if let Some(tags) = tags {
+                    ui.practice_tags.append(&tags);
+                }
                 clear(&ui.practice_back);
                 ui.practice_back.append(&render(&card.back));
                 ui.practice_revealer.set_reveal_child(p.revealed());
