@@ -3,42 +3,76 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::Router;
-use axum::extract::{Path, RawQuery, State};
+use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
-use axum::middleware::map_response;
+use axum::middleware::{Next, from_fn, map_response};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use temper_core::{Card, CardFilter, CardId, Collection, DeckId, collection, practice};
 
-use crate::pages;
 use crate::selection::{PracticeUrl, Selection};
+use crate::{edit, guard, pages};
 
 /// One person uses Temper, so one connection behind a lock is enough. Handlers
 /// hold the lock only for short queries and never across an `await`.
 #[derive(Clone)]
-struct App(Arc<Mutex<Collection>>);
+pub struct App(Arc<Mutex<Collection>>);
 
 impl App {
-    fn collection(&self) -> MutexGuard<'_, Collection> {
+    pub fn collection(&self) -> MutexGuard<'_, Collection> {
         // Every write is a transaction, so a panic can't leave one half done.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-pub fn app(collection: Collection) -> Router {
+/// `hosts` are extra names Temper answers to; see [`guard`].
+pub fn app(collection: Collection, hosts: Vec<String>) -> Router {
+    let hosts: Arc<[String]> = hosts.into();
     Router::new()
         .route("/", get(decks))
+        .route("/decks", post(edit::create_deck))
         .route("/decks/{id}", get(deck))
+        .route(
+            "/decks/{id}/edit",
+            get(edit::deck_form).post(edit::rename_deck),
+        )
+        .route(
+            "/decks/{id}/delete",
+            get(edit::confirm_delete_deck).post(edit::delete_deck),
+        )
+        .route("/cards", post(edit::add_card))
+        .route("/cards/new", get(edit::new_card))
         .route("/cards/{id}", get(card))
+        .route(
+            "/cards/{id}/edit",
+            get(edit::card_form).post(edit::update_card),
+        )
+        .route(
+            "/cards/{id}/delete",
+            get(edit::confirm_delete_card).post(edit::delete_card),
+        )
+        .route("/preview", post(edit::preview))
+        .route("/tags", get(edit::suggest_tags))
         .route("/practice", get(practice_card))
         .route("/static/{file}", get(static_file))
         .fallback(async || Problem::NotFound)
+        .layer(from_fn(move |request: Request, next: Next| {
+            let refused = guard::check(request.method(), request.headers(), &hosts);
+            async move {
+                match refused {
+                    Ok(()) => next.run(request).await,
+                    Err(why) => Problem::Forbidden(why).into_response(),
+                }
+            }
+        }))
         .layer(map_response(add_headers))
         .with_state(App(Arc::new(Mutex::new(collection))))
 }
 
-enum Problem {
+pub enum Problem {
     NotFound,
+    /// Refused by `guard`, with the reason.
+    Forbidden(String),
     Internal(collection::Error),
 }
 
@@ -53,18 +87,19 @@ impl From<collection::Error> for Problem {
 
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        let (status, title, detail) = match self {
+        let (status, title, detail) = match &self {
             Problem::NotFound => (
                 StatusCode::NOT_FOUND,
                 "Not found",
                 "That page, Deck or Card doesn't exist.",
             ),
+            Problem::Forbidden(why) => (StatusCode::FORBIDDEN, "Refused", why.as_str()),
             Problem::Internal(e) => {
                 eprintln!("error: {e}");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Something went wrong",
-                    "Temper couldn't read the Collection. The server's log has the details.",
+                    "Temper couldn't use the Collection. The server's log has the details.",
                 )
             }
         };
@@ -72,15 +107,15 @@ impl IntoResponse for Problem {
     }
 }
 
-type Page = Result<Html<String>, Problem>;
+pub type Page = Result<Html<String>, Problem>;
 
-fn ok(page: maud::Html) -> Page {
+pub fn ok(page: maud::Html) -> Page {
     Ok(Html(page.into_string()))
 }
 
 async fn decks(State(app): State<App>) -> Page {
     let decks = app.collection().decks()?;
-    ok(pages::decks(&decks))
+    ok(pages::decks(&decks, None))
 }
 
 async fn deck(State(app): State<App>, Path(id): Path<String>, RawQuery(query): RawQuery) -> Page {
@@ -133,6 +168,10 @@ async fn static_file(Path(file): Path<String>) -> Response {
     let (content_type, body): (&str, &'static [u8]) = match file.as_str() {
         "style.css" => ("text/css", include_bytes!("../static/style.css")),
         "app.js" => ("text/javascript", include_bytes!("../static/app.js")),
+        "htmx-2.0.11.min.js" => (
+            "text/javascript",
+            include_bytes!("../static/htmx-2.0.11.min.js"),
+        ),
         "icon.svg" => ("image/svg+xml", include_bytes!("../static/icon.svg")),
         "icon-180.png" => ("image/png", include_bytes!("../static/icon-180.png")),
         "icon-512.png" => ("image/png", include_bytes!("../static/icon-512.png")),
@@ -194,11 +233,14 @@ mod tests {
             })
             .unwrap();
         }
-        (app(c), deck_id)
+        (app(c, vec![]), deck_id)
     }
 
     async fn fetch(app: &Router, url: &str) -> (StatusCode, String) {
-        let request = Request::get(url).body(Body::empty()).unwrap();
+        let request = Request::get(url)
+            .header("host", "temper")
+            .body(Body::empty())
+            .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         assert!(
             response
@@ -208,6 +250,204 @@ mod tests {
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    /// Submits a form, and returns the status, where it redirects to, and the body.
+    async fn submit(
+        app: &Router,
+        url: &str,
+        fields: &[(&str, &str)],
+    ) -> (StatusCode, String, String) {
+        let body = form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(fields)
+            .finish();
+        let request = Request::post(url)
+            .header("host", "temper")
+            .header("origin", "http://temper")
+            .body(Body::from(body))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let location = response
+            .headers()
+            .get(header::LOCATION)
+            .map(|v| v.to_str().unwrap().to_string())
+            .unwrap_or_default();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            location,
+            String::from_utf8_lossy(&body).into_owned(),
+        )
+    }
+
+    /// The value of a hidden field on a page.
+    fn field(page: &str, name: &str) -> String {
+        let start = format!("name=\"{name}\" value=\"");
+        let rest = &page[page.find(&start).expect("field is on the page") + start.len()..];
+        rest[..rest.find('"').unwrap()].to_string()
+    }
+
+    #[tokio::test]
+    async fn adding_a_card_keeps_its_deck_and_tags_for_the_next() {
+        let (app, _) = with_cards(0);
+        let fields = [
+            ("deck", "1"),
+            ("front", "a\r\nb"),
+            ("back", ""),
+            ("tags", "x, y"),
+        ];
+        let (status, next, _) = submit(&app, "/cards", &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        let (_, body) = fetch(&app, &next).await;
+        assert!(
+            body.contains("value=\"x y\"") && body.contains("Added"),
+            "{body}"
+        );
+        // Browsers submit line breaks as CRLF; a Card holds plain newlines.
+        let (_, body) = fetch(&app, "/cards/1/edit").await;
+        assert!(body.contains("a\nb</textarea>"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_rejected_card_keeps_what_was_typed() {
+        let (app, _) = with_cards(0);
+        for (deck, front, why) in [
+            ("1", " ", "needs a front"),
+            ("9", "F", "Deck no longer exists"),
+        ] {
+            let fields = [("deck", deck), ("front", front), ("back", "my <answer>")];
+            let (status, _, body) = submit(&app, "/cards", &fields).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(
+                body.contains(why) && body.contains("my &lt;answer&gt;"),
+                "{body}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stale_save_is_refused_until_it_has_been_seen() {
+        let (app, _) = with_cards(1);
+        let (_, page) = fetch(&app, "/cards/1/edit").await;
+        let opened = field(&page, "modified_ms");
+        let save = async |front: &str, ms: &str| {
+            let fields = [("deck", "1"), ("front", front), ("modified_ms", ms)];
+            submit(&app, "/cards/1/edit", &fields).await
+        };
+        assert_eq!(
+            save("from the phone", &opened).await.0,
+            StatusCode::SEE_OTHER
+        );
+        let (status, _, body) = save("from the desktop", &opened).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(body.contains("from the phone") && body.contains("from the desktop"));
+        assert!(fetch(&app, "/cards/1").await.1.contains("from the phone"));
+        // Saving again, having seen the other version, replaces it.
+        let (status, ..) = save("from the desktop", &field(&body, "modified_ms")).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(fetch(&app, "/cards/1").await.1.contains("from the desktop"));
+    }
+
+    #[tokio::test]
+    async fn saving_a_card_deleted_elsewhere_offers_to_add_it() {
+        let (app, _) = with_cards(1);
+        submit(&app, "/cards/1/delete", &[]).await;
+        let fields = [("deck", "1"), ("front", "kept"), ("modified_ms", "1")];
+        let (status, _, body) = submit(&app, "/cards/1/edit", &fields).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(body.contains("kept") && body.contains("action=\"/cards\""));
+    }
+
+    #[tokio::test]
+    async fn editing_and_deleting_from_practice_go_back_to_it() {
+        let (app, _) = with_cards(3);
+        let practice = "deck=1&tag=odd&seed=9&at=1";
+        let (_, page) = fetch(&app, &format!("/practice?{practice}")).await;
+        let start = page.find("/edit?practice=").unwrap();
+        let start = page[..start].rfind('"').unwrap() + 1;
+        let edit = &page[start..start + page[start..].find('"').unwrap()];
+        let (_, page) = fetch(&app, edit).await;
+        assert_eq!(field(&page, "practice").replace("&amp;", "&"), practice);
+        let fields = [
+            ("deck", "1"),
+            ("front", "F"),
+            ("modified_ms", &field(&page, "modified_ms")),
+            ("practice", practice),
+        ];
+        let url = edit.split('?').next().unwrap();
+        let (_, to, _) = submit(&app, url, &fields).await;
+        assert_eq!(to, format!("/practice?{practice}"));
+        let (_, to, _) = submit(&app, "/cards/2/delete", &[("practice", practice)]).await;
+        assert_eq!(to, format!("/practice?{practice}"));
+        // Only a Practice is accepted, never another address.
+        let (_, to, _) = submit(&app, "/cards/3/delete", &[("practice", "//evil.example")]).await;
+        assert_eq!(to, "/decks/1");
+    }
+
+    #[tokio::test]
+    async fn decks_can_be_created_renamed_and_deleted() {
+        let (app, _) = with_cards(1);
+        let (_, to, _) = submit(&app, "/decks", &[("name", "Go")]).await;
+        assert_eq!(to, "/decks/2");
+        for url in ["/decks", "/decks/1/edit"] {
+            let (status, _, body) = submit(&app, url, &[("name", "go")]).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(body.contains("already exists") && body.contains("value=\"go\""));
+        }
+        let (status, ..) = submit(&app, "/decks/2/edit", &[("name", "Zig")]).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(fetch(&app, "/decks/1/delete").await.1.contains("1 Card"));
+        submit(&app, "/decks/1/delete", &[]).await;
+        let (_, body) = fetch(&app, "/").await;
+        assert!(body.contains("Zig") && !body.contains("Rust"));
+    }
+
+    #[tokio::test]
+    async fn preview_warns_about_a_duplicate_but_not_the_card_itself() {
+        let (app, _) = with_cards(1);
+        let fields = [("deck", "1"), ("front", "Front 1"), ("back", "**b**")];
+        let (_, _, body) = submit(&app, "/preview", &fields).await;
+        assert!(body.contains("same Front") && body.contains("<strong>b</strong>"));
+        let fields = [("deck", "1"), ("front", "Front 1"), ("id", "1")];
+        let (_, _, body) = submit(&app, "/preview", &fields).await;
+        assert!(!body.contains("same Front"));
+    }
+
+    #[tokio::test]
+    async fn suggests_tags_for_the_word_being_typed() {
+        let (app, _) = with_cards(1);
+        assert!(
+            fetch(&app, "/tags?tags=new+OD")
+                .await
+                .1
+                .contains("data-tag=\"odd\"")
+        );
+        for typed in ["", "od+", "odd+od", "odd"] {
+            let (_, body) = fetch(&app, &format!("/tags?tags={typed}")).await;
+            assert!(!body.contains("data-tag"), "{typed}: {body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn other_websites_cannot_change_or_read_anything() {
+        let (app, _) = with_cards(1);
+        let send = async |request: axum::http::request::Builder| {
+            let request = request.body(Body::from("name=x")).unwrap();
+            app.clone().oneshot(request).await.unwrap().status()
+        };
+        let post = || Request::post("/decks/1/delete").header("host", "temper");
+        assert_eq!(
+            send(post().header("origin", "http://evil.example")).await,
+            403
+        );
+        assert_eq!(
+            send(post().header("sec-fetch-site", "cross-site")).await,
+            403
+        );
+        let rebound = Request::get("/").header("host", "evil.example:8080");
+        assert_eq!(send(rebound).await, 403);
+        assert_eq!(fetch(&app, "/decks/1").await.0, StatusCode::OK);
     }
 
     #[tokio::test]

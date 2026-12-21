@@ -33,9 +33,9 @@ Both installs can import Anki Packages (`.apkg`, `.colpkg`), and both find the A
 
 ## Web app (in progress)
 
-Temper is becoming a web app that you run on your own server and use from any device ([ADR 0004](docs/adr/0004-temper-is-a-single-user-web-app.md)). So far it can browse and Practice your Cards, but not add, edit or import them.
+Temper is becoming a web app that you run on your own server and use from any device ([ADR 0004](docs/adr/0004-temper-is-a-single-user-web-app.md)). So far it can do everything with Decks and Cards except import them from Anki. It doesn't back up your Collection yet, so keep your own copy.
 
-**It has no login.** Anyone who can reach its port can read your whole Collection, so publish it only on a private network. With Tailscale, that means the server's own Tailscale address:
+**It has no login.** Anyone who can reach its port can read and change your whole Collection, so publish it only on a private network. With Tailscale, that means the server's own Tailscale address:
 
 ```sh
 just image
@@ -51,6 +51,9 @@ The container runs as user 1000. If you mount a folder at `/data` instead of a v
 | --- | --- | --- |
 | `TEMPER_DATA_DIR` | `/data` | The Data Directory |
 | `TEMPER_LISTEN` | `0.0.0.0:8080` | Address and port to listen on |
+| `TEMPER_HOSTS` | | Extra domain names to answer to, separated by commas |
+
+Temper answers to IP addresses, single-word names such as `server`, and Tailscale's `*.ts.net` names. If you reach it by any other domain name, list that name in `TEMPER_HOSTS`. This stops other websites from reaching your Collection through your browser.
 
 ## Build from source
 

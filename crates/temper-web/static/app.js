@@ -34,3 +34,44 @@ if (back) {
     }
   });
 }
+
+// Editor: pick suggested Tags, save with Ctrl+Enter, and ask before leaving
+// with unsaved changes.
+const editor = document.getElementById("editor");
+
+if (editor) {
+  const tags = document.getElementById("tags");
+  const suggestions = document.getElementById("suggestions");
+  let unsaved = "unsaved" in editor.dataset;
+
+  suggestions.addEventListener("click", (e) => {
+    const tag = e.target.closest("[data-tag]")?.dataset.tag;
+    if (!tag) return;
+    tags.value = tags.value.replace(/[^\s,]*$/, () => `${tag} `);
+    tags.focus();
+    tags.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  editor.addEventListener("input", () => { unsaved = true; });
+  editor.addEventListener("submit", () => { unsaved = false; });
+  editor.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      editor.requestSubmit();
+    }
+  });
+  addEventListener("beforeunload", (e) => {
+    if (unsaved) e.preventDefault();
+  });
+}
+
+// A second tap on a slow connection would add a Card twice.
+const sent = new WeakSet();
+document.addEventListener("submit", (e) => {
+  if (e.target.method !== "post") return;
+  if (sent.has(e.target)) e.preventDefault();
+  sent.add(e.target);
+});
+// Going back can bring the page back as it was, with its form already sent.
+addEventListener("pageshow", (e) => {
+  if (e.persisted) document.querySelectorAll("form").forEach((f) => sent.delete(f));
+});

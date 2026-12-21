@@ -1,6 +1,9 @@
 //! Temper's web server. It has no login, so whatever can reach the port has
 //! the whole Collection (see docs/adr/0004).
 
+mod edit;
+mod editor;
+mod guard;
 mod pages;
 mod render;
 mod routes;
@@ -28,6 +31,13 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .parse()
         .map_err(|_| format!("TEMPER_LISTEN should look like 0.0.0.0:8080, not “{listen}”"))?;
 
+    let hosts = env_or("TEMPER_HOSTS", "")?;
+    let hosts = hosts
+        .split(',')
+        .map(|h| h.trim().to_ascii_lowercase())
+        .filter(|h| !h.is_empty())
+        .collect();
+
     let opened = startup::open_or_create(&data_dir)?;
     if opened.created {
         eprintln!("created a new Collection in {}", data_dir.display());
@@ -44,7 +54,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     // Without a handler the process ignores SIGTERM when it's PID 1, as it is
     // in a container, and `docker stop` has to kill it.
     let mut terminate = signal(SignalKind::terminate())?;
-    axum::serve(listener, routes::app(opened.collection))
+    axum::serve(listener, routes::app(opened.collection, hosts))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = terminate.recv() => {}

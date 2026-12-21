@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 
 use maud::{DOCTYPE, Html, html};
 use temper_core::markdown::plain_preview;
-use temper_core::{Card, DeckId, DeckSummary};
+use temper_core::{Card, CardId, DeckId, DeckSummary};
 
 use crate::render::markdown;
 use crate::selection::{PracticeUrl, Selection};
 
-fn page(title: &str, body: Html) -> Html {
+pub fn page(title: &str, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -23,6 +23,8 @@ fn page(title: &str, body: Html) -> Html {
                 link rel="icon" type="image/svg+xml" href="/static/icon.svg";
                 link rel="apple-touch-icon" href="/static/icon-180.png";
                 link rel="manifest" href="/static/manifest.webmanifest";
+                meta name="htmx-config" content=r#"{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false}"#;
+                script src="/static/htmx-2.0.11.min.js" defer {}
                 script src="/static/app.js" defer {}
             }
             body { (body) }
@@ -30,14 +32,14 @@ fn page(title: &str, body: Html) -> Html {
     }
 }
 
-fn cards_label(n: usize) -> String {
+pub fn cards_label(n: usize) -> String {
     match n {
         1 => "1 Card".to_string(),
         n => format!("{n} Cards"),
     }
 }
 
-fn tag_list(tags: &[String]) -> Html {
+pub fn tag_list(tags: &[String]) -> Html {
     html! {
         @if !tags.is_empty() {
             ul.tags aria-label="Tags" { @for t in tags { li.tag { (t) } } }
@@ -45,14 +47,19 @@ fn tag_list(tags: &[String]) -> Html {
     }
 }
 
-pub fn decks(decks: &[DeckSummary]) -> Html {
+/// Every Deck, and a form to add one. `rejected` is a name that couldn't be
+/// used, and why.
+pub fn decks(decks: &[DeckSummary], rejected: Option<(&str, &str)>) -> Html {
     page(
         "Decks",
         html! {
-            header.bar { h1 { "Decks" } }
+            header.bar {
+                h1 { "Decks" }
+                @if !decks.is_empty() { a.button href="/cards/new" { "Add Card" } }
+            }
             main {
                 @if decks.is_empty() {
-                    p.empty { "There are no Decks in this Collection yet." }
+                    p.empty { "Create a Deck to put your first Cards in." }
                 } @else {
                     ul.rows {
                         @for d in decks {
@@ -65,6 +72,12 @@ pub fn decks(decks: &[DeckSummary]) -> Html {
                         }
                     }
                 }
+                form.inline method="post" action="/decks" {
+                    input type="text" name="name" required placeholder="New Deck" aria-label="New Deck’s name"
+                        autocomplete="off" value=[rejected.map(|(name, _)| name)];
+                    button.button { "Create" }
+                }
+                @if let Some((_, why)) = rejected { p.problem role="alert" { (why) } }
             }
         },
     )
@@ -100,6 +113,8 @@ pub fn deck(
             header.bar {
                 a.back href="/" aria-label="All Decks" { "‹" }
                 h1 { (name) }
+                a.button href=(format!("/decks/{id}/edit")) { "Edit" }
+                a.button href=(format!("/cards/new?deck={id}")) { "Add Card" }
             }
             main {
                 @if !shown.is_empty() {
@@ -161,6 +176,7 @@ pub fn card(card: &Card, deck_name: &str) -> Html {
             header.bar {
                 a.back href=(format!("/decks/{}", card.deck_id)) aria-label=(format!("Back to {deck_name}")) { "‹" }
                 h1 { (deck_name) }
+                a.button href=(format!("/cards/{}/edit", card.id)) { "Edit" }
             }
             main {
                 article.card {
@@ -174,6 +190,24 @@ pub fn card(card: &Card, deck_name: &str) -> Html {
     )
 }
 
+/// The editor for a Card, which goes back to `practice` afterwards if it was
+/// opened from one.
+pub fn edit_url(card: CardId, practice: Option<&PracticeUrl>) -> String {
+    with_practice(format!("/cards/{card}/edit"), practice)
+}
+
+pub fn with_practice(url: String, practice: Option<&PracticeUrl>) -> String {
+    match practice {
+        Some(p) => {
+            let query = form_urlencoded::Serializer::new(String::new())
+                .append_pair("practice", &p.query())
+                .finish();
+            format!("{url}?{query}")
+        }
+        None => url,
+    }
+}
+
 /// One Card of a Practice, with its Back hidden until app.js reveals it.
 pub fn practice(p: &PracticeUrl, card: &Card, total: usize, new_seed: u32) -> Html {
     page(
@@ -182,6 +216,7 @@ pub fn practice(p: &PracticeUrl, card: &Card, total: usize, new_seed: u32) -> Ht
             header.bar {
                 a.back href=(p.selection.deck_url(p.deck)) aria-label="Leave Practice" { "‹" }
                 h1 { (p.at + 1) " / " (total) }
+                a.button href=(edit_url(card.id, Some(p))) { "Edit" }
                 @if p.seed.is_some() {
                     a.button href=(p.restarted(None).url()) { "In order" }
                 } @else {

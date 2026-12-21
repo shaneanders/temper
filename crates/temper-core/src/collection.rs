@@ -74,6 +74,8 @@ pub enum Error {
     EmptyFront,
     #[error("that deck or card no longer exists")]
     NotFound,
+    #[error("that card has changed since it was opened")]
+    Changed,
     #[error("this collection was made by a newer version of Temper (schema {0})")]
     NewerSchema(i64),
 }
@@ -326,14 +328,48 @@ impl Collection {
     }
 
     pub fn update_card(&self, id: CardId, draft: &CardDraft) -> Result<()> {
+        self.write_card(id, draft, None)
+    }
+
+    /// Updates a Card only if its `modified_ms` is still the one the person
+    /// started from. Otherwise fails with `Changed` and leaves it alone.
+    pub fn update_card_if_unchanged(
+        &self,
+        id: CardId,
+        draft: &CardDraft,
+        modified_ms: i64,
+    ) -> Result<()> {
+        self.write_card(id, draft, Some(modified_ms))
+    }
+
+    fn write_card(&self, id: CardId, draft: &CardDraft, expected_ms: Option<i64>) -> Result<()> {
         check_draft(draft)?;
         let tx = self.conn.unchecked_transaction()?;
         let n = tx.execute(
-            "UPDATE cards SET deck_id = ?2, front = ?3, back = ?4, modified_ms = ?5 WHERE id = ?1",
-            params![id, draft.deck_id, draft.front, draft.back, now_ms()],
+            // Always moves modified_ms on, even if the clock hasn't, since it
+            // tells one version of a Card from the next.
+            "UPDATE cards SET deck_id = ?2, front = ?3, back = ?4,
+                 modified_ms = max(?5, modified_ms + 1)
+             WHERE id = ?1 AND (?6 IS NULL OR modified_ms = ?6)",
+            params![
+                id,
+                draft.deck_id,
+                draft.front,
+                draft.back,
+                now_ms(),
+                expected_ms
+            ],
         )?;
         if n == 0 {
-            return Err(Error::NotFound);
+            let exists = tx
+                .query_row("SELECT 1 FROM cards WHERE id = ?1", [id], |_| Ok(()))
+                .optional()?
+                .is_some();
+            return Err(if exists {
+                Error::Changed
+            } else {
+                Error::NotFound
+            });
         }
         set_card_tags(&tx, id, &draft.tags)?;
         delete_unused_tags(&tx)?;
@@ -664,6 +700,27 @@ mod tests {
             }),
             vec!["What is ARG?"]
         );
+    }
+
+    #[test]
+    fn a_stale_update_is_refused_and_changes_nothing() {
+        let c = Collection::in_memory().unwrap();
+        let deck = c.create_deck("D").unwrap();
+        let id = c.add_card(&draft(deck, "one", &["a"])).unwrap();
+        let opened = c.card(id).unwrap().modified_ms;
+        // Two saves within a millisecond still count as different versions.
+        c.update_card_if_unchanged(id, &draft(deck, "two", &["b"]), opened)
+            .unwrap();
+        assert!(matches!(
+            c.update_card_if_unchanged(id, &draft(deck, "three", &["c"]), opened),
+            Err(Error::Changed)
+        ));
+        let card = c.card(id).unwrap();
+        assert_eq!((card.front.as_str(), card.tags), ("two", vec!["b".into()]));
+        assert!(matches!(
+            c.update_card_if_unchanged(99, &draft(deck, "x", &[]), opened),
+            Err(Error::NotFound)
+        ));
     }
 
     #[test]

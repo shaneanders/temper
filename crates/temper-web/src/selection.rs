@@ -111,6 +111,10 @@ impl PracticeUrl {
     }
 
     pub fn url(&self) -> String {
+        format!("/practice?{}", self.query())
+    }
+
+    pub fn query(&self) -> String {
         let mut query = form_urlencoded::Serializer::new(String::new());
         query.append_pair("deck", &self.deck.to_string());
         self.selection.write(&mut query);
@@ -120,7 +124,7 @@ impl PracticeUrl {
         if self.at > 0 {
             query.append_pair("at", &self.at.to_string());
         }
-        format!("/practice?{}", query.finish())
+        query.finish()
     }
 }
 
