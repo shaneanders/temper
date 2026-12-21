@@ -1,6 +1,6 @@
 # Temper
 
-A single-window desktop flashcard app for writing and organising Markdown cards, with import from Anki. Spaced-repetition review comes later.
+A self-hosted web flashcard app for writing, organising and practising Markdown Cards, with import from Anki. One person uses it, from any of their devices, over their own private network. Spaced-repetition Review comes later.
 
 ## Language
 
