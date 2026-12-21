@@ -1,6 +1,6 @@
 # Agent instructions
 
-Temper is a GTK/libadwaita flashcard app in Rust: `crates/temper-core` holds the Collection and Anki import, `crates/temper` the UI. Tasks run through `just` (bare `just` lists them).
+Temper is a GTK/libadwaita flashcard app in Rust: `crates/temper-core` holds the Collection and Anki import, `crates/temper` the UI, and `crates/temper-web` the web app that will replace it (`docs/adr/0004`). Tasks run through `just` (bare `just` lists them).
 
 ## Language and decisions
 
@@ -12,7 +12,7 @@ Name things with the terms in `GLOSSARY.md` (Card, not Note; Collection, not lib
 
 ## The person's real Collection
 
-`~/.local/share/temper/collection.db` holds the person's real cards. To try the app, use `just scratch`, which points it at `target/scratch`; `just reset-scratch` starts that over.
+`~/.local/share/temper/collection.db` holds the person's real cards. To try the app, use `just scratch` or `just scratch-web`, which point it at `target/scratch`; `just reset-scratch` starts that over.
 
 Test fixtures contain no real cards. `just fixtures` rebuilds them from real Anki exports and replaces every note.
 

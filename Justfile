@@ -130,6 +130,15 @@ scratch *args:
         XDG_STATE_HOME={{ quote(scratch / "state") }} \
         cargo run -p temper -- "$@"
 
+# Serve the scratch Collection on http://127.0.0.1:8080 (the web app)
+scratch-web:
+    TEMPER_DATA_DIR={{ quote(scratch / "data/temper") }} TEMPER_LISTEN=127.0.0.1:8080 \
+        cargo run -p temper-web
+
+# Build the web app's container image
+image:
+    docker build -t temper .
+
 # Delete the scratch config, Collection and window state
 reset-scratch:
     rm -rf {{ quote(scratch) }}

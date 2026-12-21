@@ -7,6 +7,7 @@ pub mod config;
 mod guid;
 pub mod html_to_md;
 pub mod markdown;
+pub mod practice;
 pub mod safety;
 pub mod startup;
 pub mod state;

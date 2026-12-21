@@ -1,0 +1,248 @@
+//! The HTML pages.
+
+use std::collections::BTreeMap;
+
+use maud::{DOCTYPE, Html, html};
+use temper_core::markdown::plain_preview;
+use temper_core::{Card, DeckId, DeckSummary};
+
+use crate::render::markdown;
+use crate::selection::{PracticeUrl, Selection};
+
+fn page(title: &str, body: Html) -> Html {
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
+                meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafb";
+                meta name="theme-color" media="(prefers-color-scheme: dark)" content="#222226";
+                title { (title) " · Temper" }
+                link rel="stylesheet" href="/static/style.css";
+                link rel="icon" type="image/svg+xml" href="/static/icon.svg";
+                link rel="apple-touch-icon" href="/static/icon-180.png";
+                link rel="manifest" href="/static/manifest.webmanifest";
+                script src="/static/app.js" defer {}
+            }
+            body { (body) }
+        }
+    }
+}
+
+fn cards_label(n: usize) -> String {
+    match n {
+        1 => "1 Card".to_string(),
+        n => format!("{n} Cards"),
+    }
+}
+
+fn tag_list(tags: &[String]) -> Html {
+    html! {
+        @if !tags.is_empty() {
+            ul.tags aria-label="Tags" { @for t in tags { li.tag { (t) } } }
+        }
+    }
+}
+
+pub fn decks(decks: &[DeckSummary]) -> Html {
+    page(
+        "Decks",
+        html! {
+            header.bar { h1 { "Decks" } }
+            main {
+                @if decks.is_empty() {
+                    p.empty { "There are no Decks in this Collection yet." }
+                } @else {
+                    ul.rows {
+                        @for d in decks {
+                            li {
+                                a href=(format!("/decks/{}", d.id)) {
+                                    span.row-title { (d.name) }
+                                    span.dim { (cards_label(d.card_count)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/// A Deck's Cards. `all` is every Card in the Deck, and `shown` those that
+/// match `selection`.
+pub fn deck(
+    id: DeckId,
+    name: &str,
+    all: &[Card],
+    shown: &[Card],
+    selection: &Selection,
+    new_seed: u32,
+) -> Html {
+    let practice = PracticeUrl {
+        deck: id,
+        selection: selection.clone(),
+        seed: None,
+        at: 0,
+    };
+    // Selected Tags are listed even when no Card has them, so they can be cleared.
+    let mut tags: BTreeMap<&str, usize> = BTreeMap::new();
+    for t in &selection.tags {
+        tags.insert(t, 0);
+    }
+    for t in all.iter().flat_map(|c| &c.tags) {
+        *tags.entry(t).or_default() += 1;
+    }
+    page(
+        name,
+        html! {
+            header.bar {
+                a.back href="/" aria-label="All Decks" { "‹" }
+                h1 { (name) }
+            }
+            main {
+                @if !shown.is_empty() {
+                    div.actions {
+                        a.button.primary href=(practice.url()) {
+                            "Practice " (cards_label(shown.len()))
+                        }
+                        a.button href=(practice.restarted(Some(new_seed)).url()) { "Shuffled" }
+                    }
+                }
+                @if !all.is_empty() {
+                    form.search method="get" role="search" {
+                        input type="search" name="q" value=(selection.text)
+                            placeholder="Search Cards" aria-label="Search Cards" enterkeyhint="search";
+                        @for t in &selection.tags { input type="hidden" name="tag" value=(t); }
+                    }
+                }
+                @if !tags.is_empty() {
+                    nav.tags aria-label="Filter by Tag" {
+                        @for (t, n) in &tags {
+                            a.tag href=(selection.toggled(t).deck_url(id))
+                                aria-current=[selection.tags.iter().any(|s| s == t).then_some("true")] {
+                                (t) " " span.dim { (n) }
+                            }
+                        }
+                    }
+                }
+                @if all.is_empty() {
+                    p.empty { "This Deck has no Cards yet." }
+                } @else if shown.is_empty() {
+                    p.empty {
+                        "No Cards match. "
+                        a href=(format!("/decks/{id}")) { "Show them all" }
+                    }
+                } @else {
+                    @if !selection.is_empty() {
+                        p.dim { (shown.len()) " of " (cards_label(all.len())) }
+                    }
+                    ul.rows {
+                        @for c in shown {
+                            li {
+                                a href=(format!("/cards/{}", c.id)) {
+                                    span.row-title { (plain_preview(&c.front)) }
+                                    span.row-sub.dim { (plain_preview(&c.back)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+pub fn card(card: &Card, deck_name: &str) -> Html {
+    page(
+        &plain_preview(&card.front),
+        html! {
+            header.bar {
+                a.back href=(format!("/decks/{}", card.deck_id)) aria-label=(format!("Back to {deck_name}")) { "‹" }
+                h1 { (deck_name) }
+            }
+            main {
+                article.card {
+                    (markdown(&card.front))
+                    (tag_list(&card.tags))
+                    hr;
+                    (markdown(&card.back))
+                }
+            }
+        },
+    )
+}
+
+/// One Card of a Practice, with its Back hidden until app.js reveals it.
+pub fn practice(p: &PracticeUrl, card: &Card, total: usize, new_seed: u32) -> Html {
+    page(
+        "Practice",
+        html! {
+            header.bar {
+                a.back href=(p.selection.deck_url(p.deck)) aria-label="Leave Practice" { "‹" }
+                h1 { (p.at + 1) " / " (total) }
+                @if p.seed.is_some() {
+                    a.button href=(p.restarted(None).url()) { "In order" }
+                } @else {
+                    a.button href=(p.restarted(Some(new_seed)).url()) { "Shuffle" }
+                }
+            }
+            main.practice {
+                article.card #practice-card {
+                    (markdown(&card.front))
+                    (tag_list(&card.tags))
+                    div #back hidden {
+                        hr;
+                        (markdown(&card.back))
+                    }
+                }
+                noscript { p.empty { "Practice needs JavaScript to reveal the Back." } }
+            }
+            nav.practice-bar aria-label="Practice" {
+                @if p.at > 0 {
+                    a.button #previous href=(p.at(p.at - 1).url()) { "Previous" }
+                } @else {
+                    span.button aria-disabled="true" { "Previous" }
+                }
+                button.button.primary #reveal type="button" { "Show Back" }
+                a.button.primary #next href=(p.at(p.at + 1).url()) hidden { "Next" }
+            }
+        },
+    )
+}
+
+pub fn practice_done(p: &PracticeUrl, total: usize, new_seed: u32) -> Html {
+    page(
+        "Practice",
+        html! {
+            header.bar {
+                a.back href=(p.selection.deck_url(p.deck)) aria-label="Leave Practice" { "‹" }
+                h1 { "Practice" }
+            }
+            main.done {
+                @if total == 0 {
+                    h2 { "No Cards to Practice" }
+                } @else {
+                    h2 { "All done" }
+                    p.dim { "You went through " (cards_label(total)) "." }
+                    div.actions {
+                        a.button href=(p.restarted(p.seed).url()) { "Go again" }
+                        a.button href=(p.restarted(Some(new_seed)).url()) { "Shuffle" }
+                    }
+                }
+                a.button.primary href=(p.selection.deck_url(p.deck)) { "Back to the Deck" }
+            }
+        },
+    )
+}
+
+pub fn problem(title: &str, detail: &str) -> Html {
+    page(
+        title,
+        html! {
+            header.bar { a.back href="/" aria-label="All Decks" { "‹" } h1 { (title) } }
+            main { p.empty { (detail) } }
+        },
+    )
+}

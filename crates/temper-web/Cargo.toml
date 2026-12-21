@@ -1,0 +1,18 @@
+[package]
+name = "temper-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+fastrand = "2"
+form_urlencoded = "1"
+maud = "0.28"
+temper-core = { path = "../temper-core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

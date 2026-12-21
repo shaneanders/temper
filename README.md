@@ -31,6 +31,27 @@ Temper remembers how you left the window, such as the card list's width, in `~/.
 
 Both installs can import Anki Packages (`.apkg`, `.colpkg`), and both find the Anki Profiles that Anki keeps in `~/.local/share/Anki2`.
 
+## Web app (in progress)
+
+Temper is becoming a web app that you run on your own server and use from any device ([ADR 0004](docs/adr/0004-temper-is-a-single-user-web-app.md)). So far it can browse and Practice your Cards, but not add, edit or import them.
+
+**It has no login.** Anyone who can reach its port can read your whole Collection, so publish it only on a private network. With Tailscale, that means the server's own Tailscale address:
+
+```sh
+just image
+docker run -d --name temper --restart unless-stopped \
+  -v temper-data:/data -p "$(tailscale ip -4):8080:8080" temper
+```
+
+Or publish it on `127.0.0.1:8080:8080` and run `tailscale serve --bg 8080`, which also gives you HTTPS. Don't use a plain `-p 8080:8080`, which opens it to your local network too.
+
+The container runs as user 1000. If you mount a folder at `/data` instead of a volume, that user must be able to write to it. To use your own Cards, close the desktop app and put a copy of `collection.db` in there before you start the container.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `TEMPER_DATA_DIR` | `/data` | The Data Directory |
+| `TEMPER_LISTEN` | `0.0.0.0:8080` | Address and port to listen on |
+
 ## Build from source
 
 You need Rust (the version is set by `rust-toolchain.toml`, so rustup picks it up), [`just`](https://github.com/casey/just), and the development files for GTK 4, libadwaita 1.8 or later, GtkSourceView 5 and SQLite. On Fedora:
