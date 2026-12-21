@@ -8,7 +8,7 @@ use temper_core::tags::{parse_tags, suggest};
 use temper_core::{Card, CardDraft, CardId, DeckId};
 
 use crate::editor::{self, Notice};
-use crate::pages;
+use crate::pages::{self, sentence};
 use crate::routes::{App, Page, Problem, ok};
 use crate::selection::PracticeUrl;
 
@@ -83,16 +83,6 @@ fn id(path: &str) -> Result<i64, Problem> {
 
 fn page(status: StatusCode, page: maud::Html) -> Response {
     (status, Html(page.into_string())).into_response()
-}
-
-/// An error as a sentence to show the person.
-fn sentence(e: &Error) -> String {
-    let text = e.to_string();
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => format!("{}{}.", first.to_uppercase(), chars.as_str()),
-        None => text,
-    }
 }
 
 // ----- Cards -----
@@ -276,7 +266,11 @@ pub async fn create_deck(State(app): State<App>, body: String) -> Result<Respons
     match c.create_deck(&name) {
         Ok(id) => Ok(Redirect::to(&format!("/decks/{id}")).into_response()),
         Err(e @ (Error::DuplicateDeck(_) | Error::EmptyDeckName)) => {
-            let body = pages::decks(&c.decks()?, Some((&name, &sentence(&e))));
+            let body = pages::decks(
+                &c.decks()?,
+                app.last_backup().as_ref(),
+                Some((&name, &sentence(&e))),
+            );
             Ok(page(StatusCode::UNPROCESSABLE_ENTITY, body))
         }
         Err(e) => Err(e.into()),

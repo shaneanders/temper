@@ -2,6 +2,7 @@
 //! Anki import, Markdown parsing, configuration, window state and start-up checks.
 
 pub mod anki;
+pub mod backup;
 pub mod collection;
 pub mod config;
 mod guid;

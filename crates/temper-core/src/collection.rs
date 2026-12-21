@@ -205,6 +205,22 @@ impl Collection {
         Ok(())
     }
 
+    /// Writes a complete copy of the Collection to a new file at `path`.
+    pub(crate) fn copy_to(&self, path: &Path) -> Result<()> {
+        let path = path
+            .to_str()
+            .ok_or_else(|| rusqlite::Error::InvalidPath(path.to_path_buf()))?;
+        self.conn.execute("VACUUM INTO ?1", [path])?;
+        Ok(())
+    }
+
+    /// Today's date in UTC, such as "2026-12-22".
+    pub(crate) fn today(&self) -> Result<String> {
+        Ok(self
+            .conn
+            .query_row("SELECT date('now')", [], |r| r.get(0))?)
+    }
+
     // ----- decks -----
 
     /// All Decks, sorted by name ignoring case.

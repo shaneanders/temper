@@ -1,8 +1,10 @@
 //! The HTML pages.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use maud::{DOCTYPE, Html, html};
+use temper_core::backup::Snapshot;
 use temper_core::markdown::plain_preview;
 use temper_core::{Card, CardId, DeckId, DeckSummary};
 
@@ -32,6 +34,19 @@ pub fn page(title: &str, body: Html) -> Html {
     }
 }
 
+/// An error as a sentence to show the person.
+pub fn sentence(e: &impl std::fmt::Display) -> String {
+    let text = e.to_string();
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => {
+            let stop = if text.ends_with('.') { "" } else { "." };
+            format!("{}{}{stop}", first.to_uppercase(), chars.as_str())
+        }
+        None => text,
+    }
+}
+
 pub fn cards_label(n: usize) -> String {
     match n {
         1 => "1 Card".to_string(),
@@ -49,7 +64,17 @@ pub fn tag_list(tags: &[String]) -> Html {
 
 /// Every Deck, and a form to add one. `rejected` is a name that couldn't be
 /// used, and why.
-pub fn decks(decks: &[DeckSummary], rejected: Option<(&str, &str)>) -> Html {
+pub fn decks(
+    decks: &[DeckSummary],
+    backup: Option<&Snapshot>,
+    rejected: Option<(&str, &str)>,
+) -> Html {
+    // They're daily, so by the second day something is wrong.
+    let late = backup.is_none_or(|b| {
+        b.taken
+            .elapsed()
+            .is_ok_and(|age| age > Duration::from_secs(48 * 60 * 60))
+    });
     page(
         "Decks",
         html! {
@@ -78,6 +103,16 @@ pub fn decks(decks: &[DeckSummary], rejected: Option<(&str, &str)>) -> Html {
                     button.button { "Create" }
                 }
                 @if let Some((_, why)) = rejected { p.problem role="alert" { (why) } }
+                p { a href="/import" { "Import from Anki" } }
+                @if late {
+                    p.problem {
+                        "Your Collection isn’t being backed up. "
+                        @if let Some(b) = backup { "The last backup was on " (b.day) ". " }
+                        "The server’s log says why."
+                    }
+                } @else if let Some(b) = backup {
+                    p.dim { "Last backup: " (b.day) " (UTC)" }
+                }
             }
         },
     )

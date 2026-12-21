@@ -1,32 +1,62 @@
 //! Routes, and the state they share.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::Router;
-use axum::extract::{Path, RawQuery, Request, State};
+use axum::extract::{DefaultBodyLimit, Path as UrlPath, RawQuery, Request, State};
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn, map_response};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
+use temper_core::backup::{self, Snapshot};
 use temper_core::{Card, CardFilter, CardId, Collection, DeckId, collection, practice};
 
 use crate::selection::{PracticeUrl, Selection};
-use crate::{edit, guard, pages};
+use crate::{edit, guard, import, pages};
 
 /// One person uses Temper, so one connection behind a lock is enough. Handlers
 /// hold the lock only for short queries and never across an `await`.
 #[derive(Clone)]
-pub struct App(Arc<Mutex<Collection>>);
+pub struct App {
+    collection: Arc<Mutex<Collection>>,
+    backups: Arc<Path>,
+}
 
 impl App {
+    pub fn new(collection: Collection, data_dir: &Path) -> Self {
+        Self {
+            collection: Arc::new(Mutex::new(collection)),
+            backups: data_dir.join(backup::DIR).into(),
+        }
+    }
+
+    /// Takes today's backup snapshot if there isn't one yet.
+    pub fn back_up(&self) {
+        match backup::daily(&self.collection(), &self.backups) {
+            Ok(Some(path)) => eprintln!("backed up to {}", path.display()),
+            Ok(None) => {}
+            Err(e) => eprintln!("error: couldn't back up: {e}"),
+        }
+    }
+
+    pub fn last_backup(&self) -> Option<Snapshot> {
+        backup::latest(&self.backups).unwrap_or_else(|e| {
+            eprintln!("error: couldn't look for backups: {e}");
+            None
+        })
+    }
+
     pub fn collection(&self) -> MutexGuard<'_, Collection> {
         // Every write is a transaction, so a panic can't leave one half done.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.collection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 /// `hosts` are extra names Temper answers to; see [`guard`].
-pub fn app(collection: Collection, hosts: Vec<String>) -> Router {
+pub fn router(app: App, hosts: Vec<String>) -> Router {
     let hosts: Arc<[String]> = hosts.into();
     Router::new()
         .route("/", get(decks))
@@ -51,6 +81,12 @@ pub fn app(collection: Collection, hosts: Vec<String>) -> Router {
             "/cards/{id}/delete",
             get(edit::confirm_delete_card).post(edit::delete_card),
         )
+        .route(
+            "/import",
+            get(import::form)
+                .post(import::upload)
+                .layer(DefaultBodyLimit::max(import::MAX_BYTES)),
+        )
         .route("/preview", post(edit::preview))
         .route("/tags", get(edit::suggest_tags))
         .route("/practice", get(practice_card))
@@ -66,7 +102,7 @@ pub fn app(collection: Collection, hosts: Vec<String>) -> Router {
             }
         }))
         .layer(map_response(add_headers))
-        .with_state(App(Arc::new(Mutex::new(collection))))
+        .with_state(app)
 }
 
 pub enum Problem {
@@ -115,10 +151,14 @@ pub fn ok(page: maud::Html) -> Page {
 
 async fn decks(State(app): State<App>) -> Page {
     let decks = app.collection().decks()?;
-    ok(pages::decks(&decks, None))
+    ok(pages::decks(&decks, app.last_backup().as_ref(), None))
 }
 
-async fn deck(State(app): State<App>, Path(id): Path<String>, RawQuery(query): RawQuery) -> Page {
+async fn deck(
+    State(app): State<App>,
+    UrlPath(id): UrlPath<String>,
+    RawQuery(query): RawQuery,
+) -> Page {
     let id: DeckId = id.parse().map_err(|_| Problem::NotFound)?;
     let selection = Selection::parse(&query.unwrap_or_default());
     let (name, all, shown) = {
@@ -137,7 +177,7 @@ async fn deck(State(app): State<App>, Path(id): Path<String>, RawQuery(query): R
     ))
 }
 
-async fn card(State(app): State<App>, Path(id): Path<String>) -> Page {
+async fn card(State(app): State<App>, UrlPath(id): UrlPath<String>) -> Page {
     let id: CardId = id.parse().map_err(|_| Problem::NotFound)?;
     let (card, deck_name) = {
         let c = app.collection();
@@ -164,7 +204,7 @@ async fn practice_card(State(app): State<App>, RawQuery(query): RawQuery) -> Pag
     })
 }
 
-async fn static_file(Path(file): Path<String>) -> Response {
+async fn static_file(UrlPath(file): UrlPath<String>) -> Response {
     let (content_type, body): (&str, &'static [u8]) = match file.as_str() {
         "style.css" => ("text/css", include_bytes!("../static/style.css")),
         "app.js" => ("text/javascript", include_bytes!("../static/app.js")),
@@ -233,7 +273,10 @@ mod tests {
             })
             .unwrap();
         }
-        (app(c, vec![]), deck_id)
+        (
+            router(App::new(c, Path::new("/nonexistent")), vec![]),
+            deck_id,
+        )
     }
 
     async fn fetch(app: &Router, url: &str) -> (StatusCode, String) {
@@ -427,6 +470,61 @@ mod tests {
             let (_, body) = fetch(&app, &format!("/tags?tags={typed}")).await;
             assert!(!body.contains("data-tag"), "{typed}: {body}");
         }
+    }
+
+    async fn upload(app: &Router, file: &[u8]) -> (StatusCode, String) {
+        let mut body =
+            b"--B\r\nContent-Disposition: form-data; name=\"package\"; filename=\"a.apkg\"\r\n\r\n"
+                .to_vec();
+        body.extend_from_slice(file);
+        body.extend_from_slice(b"\r\n--B--\r\n");
+        let request = Request::post("/import")
+            .header("host", "temper")
+            .header("content-type", "multipart/form-data; boundary=B")
+            .body(Body::from(body))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    #[tokio::test]
+    async fn an_uploaded_anki_package_is_imported_once() {
+        let (app, _) = with_cards(0);
+        let sample = include_bytes!("../../temper-core/tests/fixtures/sample.apkg");
+        let (status, body) = upload(&app, sample).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            body.contains("Added 5 Cards") && body.contains("1 Cloze notes"),
+            "{body}"
+        );
+        assert!(fetch(&app, "/").await.1.contains("Linux::Shell"));
+        let (_, body) = upload(&app, sample).await;
+        assert!(body.contains("Added 0 Cards") && body.contains("5 Cards imported before"));
+    }
+
+    #[tokio::test]
+    async fn a_file_that_is_not_a_package_is_refused() {
+        let (app, _) = with_cards(0);
+        for (file, why) in [
+            (&b"hello"[..], "This isn't an Anki package."),
+            (b"", "Choose a file"),
+        ] {
+            let (status, body) = upload(&app, file).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(body.contains(why), "{body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn says_whether_the_collection_is_backed_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = App::new(Collection::in_memory().unwrap(), tmp.path());
+        let app = router(state.clone(), vec![]);
+        assert!(fetch(&app, "/").await.1.contains("isn’t being backed up"));
+        state.back_up();
+        assert!(fetch(&app, "/").await.1.contains("Last backup: 2"));
     }
 
     #[tokio::test]

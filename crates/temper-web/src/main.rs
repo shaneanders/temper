@@ -4,6 +4,7 @@
 mod edit;
 mod editor;
 mod guard;
+mod import;
 mod pages;
 mod render;
 mod routes;
@@ -12,7 +13,9 @@ mod selection;
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
+use routes::App;
 use temper_core::{safety, startup};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -46,6 +49,21 @@ async fn run() -> Result<(), Box<dyn Error>> {
         eprintln!("warning: {}", risk.describe());
     }
 
+    let app = App::new(opened.collection, &data_dir);
+    let backups = app.clone();
+    tokio::spawn(async move {
+        // Hourly, so a day's snapshot is taken soon after the day starts, and
+        // one that failed is tried again. The first tick is immediate.
+        let mut hourly = tokio::time::interval(Duration::from_secs(60 * 60));
+        loop {
+            hourly.tick().await;
+            let app = backups.clone();
+            if let Err(e) = tokio::task::spawn_blocking(move || app.back_up()).await {
+                eprintln!("error: a backup stopped: {e}");
+            }
+        }
+    });
+
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .map_err(|e| format!("couldn't listen on {listen}: {e}"))?;
@@ -54,7 +72,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     // Without a handler the process ignores SIGTERM when it's PID 1, as it is
     // in a container, and `docker stop` has to kill it.
     let mut terminate = signal(SignalKind::terminate())?;
-    axum::serve(listener, routes::app(opened.collection, hosts))
+    axum::serve(listener, routes::router(app, hosts))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = terminate.recv() => {}

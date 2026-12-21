@@ -121,6 +121,7 @@ main {
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .actions .primary { flex: 1; }
 
+input[type=file] { margin-bottom: 1rem; padding: .625rem; }
 .button.danger { background: var(--danger); color: var(--on-danger); }
 
 input:not([type=hidden]), textarea, select {

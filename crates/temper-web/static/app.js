@@ -69,6 +69,11 @@ const sent = new WeakSet();
 document.addEventListener("submit", (e) => {
   if (e.target.method !== "post") return;
   if (sent.has(e.target)) e.preventDefault();
+  else {
+    // Importing a big package takes a while, and only the button can say so.
+    const button = e.target.querySelector("button");
+    if (e.target.dataset.busy && button) button.textContent = e.target.dataset.busy;
+  }
   sent.add(e.target);
 });
 // Going back can bring the page back as it was, with its form already sent.

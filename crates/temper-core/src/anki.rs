@@ -24,11 +24,17 @@ pub enum ImportError {
         "this package uses Anki's legacy format. In Anki, export it again with “Support older Anki versions” unticked."
     )]
     LegacyPackage,
+    #[error("this package unpacks to more than 4 GB of cards")]
+    TooBig,
     #[error("the Anki data couldn't be read: {0}")]
     AnkiDb(#[from] rusqlite::Error),
     #[error(transparent)]
     Collection(#[from] collection::Error),
 }
+
+/// A shared package could be made to unpack to more than the disk holds. This
+/// is far beyond any real one, since media isn't counted.
+const MAX_UNPACKED: u64 = 4 << 30;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportSummary {
@@ -108,7 +114,10 @@ pub fn import_package(collection: &Collection, path: &Path) -> Result<ImportSumm
         .by_name("collection.anki21b")
         .map_err(|_| ImportError::NotAnkiPackage)?;
     let mut db = tempfile::NamedTempFile::new()?;
-    zstd::stream::copy_decode(&mut entry, db.as_file_mut())?;
+    let mut unpacked = zstd::Decoder::new(&mut entry)?.take(MAX_UNPACKED + 1);
+    if std::io::copy(&mut unpacked, db.as_file_mut())? > MAX_UNPACKED {
+        return Err(ImportError::TooBig);
+    }
     let conn = open_anki_db(db.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     import_from(collection, &conn)
 }
