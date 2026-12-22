@@ -4,4 +4,4 @@ Temper stores the whole Collection in a single SQLite database inside the Data D
 
 ## Consequences
 
-A live SQLite file must not be synced by a file-sync tool such as Syncthing or Dropbox, or shared over a network filesystem: either can corrupt it. So the default Data Directory is `$XDG_DATA_HOME/temper`, not a Documents folder that people tend to sync. On startup, Temper warns if the Data Directory sits inside a sync folder or on a network filesystem. A visible copy of the data, if wanted, comes from backup snapshots, which are safe to sync because Temper never keeps them open.
+A live SQLite file must not be synced by a file-sync tool such as Syncthing or Dropbox, or shared over a network filesystem: either can corrupt it. So the default Data Directory was `$XDG_DATA_HOME/temper`, not a Documents folder that people tend to sync; since ADR 0004 it is `/data` in the container. On startup, Temper warns if the Data Directory sits inside a sync folder or on a network filesystem. A visible copy of the data, if wanted, comes from backup snapshots, which are safe to sync because Temper never keeps them open.

@@ -135,13 +135,6 @@ pub struct Review {
     pub kind: i64,
 }
 
-/// Everything needed to put a deleted Card back exactly as it was.
-#[derive(Debug, Clone)]
-pub struct DeletedCard {
-    pub card: Card,
-    reviews: Vec<Review>,
-}
-
 pub struct Collection {
     conn: Connection,
 }
@@ -185,23 +178,6 @@ impl Collection {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        Ok(())
-    }
-
-    // ----- meta -----
-
-    pub fn meta(&self, key: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
-            .optional()?)
-    }
-
-    pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![key, value],
-        )?;
         Ok(())
     }
 
@@ -393,48 +369,14 @@ impl Collection {
         Ok(())
     }
 
-    pub fn delete_card(&self, id: CardId) -> Result<DeletedCard> {
+    /// Deletes a Card with its Reviews, and returns it as it was.
+    pub fn delete_card(&self, id: CardId) -> Result<Card> {
         let card = self.card(id)?;
-        let reviews = self.reviews(id)?;
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM cards WHERE id = ?1", [id])?;
         delete_unused_tags(&tx)?;
         tx.commit()?;
-        Ok(DeletedCard { card, reviews })
-    }
-
-    /// Puts back a Card removed by [`Collection::delete_card`], with its id,
-    /// Tags and Reviews. Fails with `NotFound` if its Deck is gone too.
-    pub fn restore_card(&self, deleted: &DeletedCard) -> Result<()> {
-        let c = &deleted.card;
-        let tx = self.conn.unchecked_transaction()?;
-        let deck_exists: bool = tx.query_row(
-            "SELECT count(*) FROM decks WHERE id = ?1",
-            [c.deck_id],
-            |r| r.get::<_, i64>(0),
-        )? > 0;
-        if !deck_exists {
-            return Err(Error::NotFound);
-        }
-        tx.execute(
-            "INSERT INTO cards (id, guid, deck_id, front, back, created_ms, modified_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                c.id,
-                c.guid,
-                c.deck_id,
-                c.front,
-                c.back,
-                c.created_ms,
-                c.modified_ms
-            ],
-        )?;
-        set_card_tags(&tx, c.id, &c.tags)?;
-        for r in &deleted.reviews {
-            insert_review(&tx, c.id, r)?;
-        }
-        tx.commit()?;
-        Ok(())
+        Ok(card)
     }
 
     /// Whether another Card in the Deck has exactly this Front.
@@ -740,23 +682,22 @@ mod tests {
     }
 
     #[test]
-    fn deleted_cards_come_back_with_tags_and_reviews() {
+    fn deleting_a_card_takes_its_reviews_and_unused_tags_with_it() {
         let c = Collection::in_memory().unwrap();
-        let d = c.create_deck("D").unwrap();
-        let id = c.add_card(&draft(d, "front", &["a"])).unwrap();
+        let deck = c.create_deck("D").unwrap();
+        let id = c.add_card(&draft(deck, "f", &["only-here"])).unwrap();
         let review = Review {
             reviewed_ms: 5,
             rating: 3,
-            duration_ms: 1200,
+            duration_ms: 1000,
             kind: 1,
         };
         c.insert_review(id, &review).unwrap();
-        let before = c.card(id).unwrap();
-        let deleted = c.delete_card(id).unwrap();
+        assert_eq!(c.delete_card(id).unwrap().front, "f");
         assert!(matches!(c.card(id), Err(Error::NotFound)));
-        c.restore_card(&deleted).unwrap();
-        assert_eq!(c.card(id).unwrap(), before);
-        assert_eq!(c.reviews(id).unwrap(), vec![review]);
+        assert!(c.reviews(id).unwrap().is_empty());
+        assert!(c.tags().unwrap().is_empty());
+        assert!(matches!(c.delete_card(id), Err(Error::NotFound)));
     }
 
     #[test]

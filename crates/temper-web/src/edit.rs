@@ -219,7 +219,7 @@ pub async fn delete_card(
     Ok(Redirect::to(
         &match PracticeUrl::parse(&field(&body, "practice")) {
             Some(p) => p.url(),
-            None => format!("/decks/{}", deleted.card.deck_id),
+            None => format!("/decks/{}", deleted.deck_id),
         },
     ))
 }

@@ -75,15 +75,9 @@ fn imports_into_an_existing_deck_with_the_same_name() {
 }
 
 #[test]
-fn imports_and_finds_a_profile() {
-    let profiles = anki::find_profiles(&fixture("profile"));
-    assert_eq!(profiles.len(), 1);
-    assert_eq!(
-        (profiles[0].name.as_str(), profiles[0].note_count),
-        ("User 1", 7)
-    );
+fn imports_a_profile() {
     let c = Collection::in_memory().unwrap();
-    let summary = anki::import_profile(&c, &profiles[0].dir).unwrap();
+    let summary = anki::import_profile(&c, &fixture("profile/User 1")).unwrap();
     assert_sample_imported(&c, &summary);
 }
 

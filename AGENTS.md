@@ -1,6 +1,6 @@
 # Agent instructions
 
-Temper is a GTK/libadwaita flashcard app in Rust: `crates/temper-core` holds the Collection and Anki import, `crates/temper` the UI, and `crates/temper-web` the web app that will replace it (`docs/adr/0004`). Tasks run through `just` (bare `just` lists them).
+Temper is a self-hosted web flashcard app in Rust: `crates/temper-core` holds the Collection, its backups and Anki import, and `crates/temper-web` the server and its pages. Tasks run through `just` (bare `just` lists them).
 
 ## Language and decisions
 
@@ -12,7 +12,7 @@ Name things with the terms in `GLOSSARY.md` (Card, not Note; Collection, not lib
 
 ## The person's real Collection
 
-`~/.local/share/temper/collection.db` holds the person's real cards. To try the app, use `just scratch` or `just scratch-web`, which point it at `target/scratch`; `just reset-scratch` starts that over.
+`~/.local/share/temper/collection.db` holds the person's real cards. To try the app, use `just scratch`, which points it at `target/scratch`; `just reset-scratch` starts that over.
 
 Test fixtures contain no real cards. `just fixtures` rebuilds them from real Anki exports and replaces every note.
 
@@ -24,4 +24,4 @@ A new crate's licence must be in the `deny.toml` allow list. Ask the person befo
 
 ## Releases
 
-A pushed `vX.Y.Z` tag publishes a GitHub Release (`.github/workflows/release.yml`). Bumping the version means changing `Cargo.toml` and adding a `<release>` to the metainfo; `just release-check vX.Y.Z` confirms both. See the README's "Releasing".
+A pushed `vX.Y.Z` tag publishes the container image and a GitHub Release (`.github/workflows/release.yml`). Bump the version in `Cargo.toml` first; `just release-check vX.Y.Z` confirms it. See the README's "Releasing".

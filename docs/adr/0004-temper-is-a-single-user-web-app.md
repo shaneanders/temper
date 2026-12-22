@@ -1,6 +1,6 @@
 # Temper is a single-user web app with no login
 
-Temper started as a GTK desktop app, but its Cards should be reachable from a phone as well as a desktop. So Temper becomes a web app that runs in a container on the person's own server, reached over their Tailscale network, and the GTK app is retired once the web app does everything it does. The server holds the only Collection. There is no login: whoever can reach the server can read and change every Card, and Tailscale's access rules decide who that is.
+Temper started as a GTK desktop app, but its Cards should be reachable from a phone as well as a desktop. So Temper becomes a web app that runs in a container on the person's own server, reached over their Tailscale network, and replaces the GTK app. The server holds the only Collection. There is no login: whoever can reach the server can read and change every Card, and Tailscale's access rules decide who that is.
 
 ## Considered Options
 
@@ -17,4 +17,4 @@ The server's `collection.db` is the only copy, so Temper has to take the backup 
 
 Importing straight from an Anki Profile goes away, because the server can't see the Anki data on the person's desktop. Anki Packages are uploaded through the browser instead.
 
-The Flatpak and the tarball are retired along with the GTK app, and this ADR then supersedes ADR 0003. Until then, ADR 0003 still applies.
+The GTK app, its Flatpak and its tarball are retired, so this ADR supersedes ADR 0003. Releases are a container image instead.

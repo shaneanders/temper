@@ -9,7 +9,7 @@ pub enum OpenError {
     #[error("{} isn't a folder", .0.display())]
     NotADirectory(PathBuf),
     #[error(
-        "{} already contains files that aren't a Temper collection ({}). Choose an empty folder for data_dir, or move those files.",
+        "{} already contains files that aren't a Temper collection ({}). Point TEMPER_DATA_DIR at an empty folder, or move those files.",
         .dir.display(), .entries.join(", ")
     )]
     NotACollection { dir: PathBuf, entries: Vec<String> },
@@ -30,8 +30,6 @@ pub struct Opened {
     /// True when this start created a brand new Collection.
     pub created: bool,
 }
-
-const PROFILE_OFFER_KEY: &str = "anki_profile_offer";
 
 /// Opens the Collection in `dir`, creating it if `dir` is missing or empty.
 /// A non-empty folder without a Collection is left alone.
@@ -73,22 +71,10 @@ pub fn open_or_create(dir: &Path) -> Result<Opened, OpenError> {
         source,
     })?;
     let collection = Collection::create(&db).map_err(collection_err)?;
-    collection
-        .set_meta(PROFILE_OFFER_KEY, "pending")
-        .map_err(collection_err)?;
     Ok(Opened {
         collection,
         created: true,
     })
-}
-
-/// Whether the one-time "import your Anki profile" offer is still open.
-pub fn profile_offer_pending(collection: &Collection) -> bool {
-    matches!(collection.meta(PROFILE_OFFER_KEY), Ok(Some(v)) if v == "pending")
-}
-
-pub fn close_profile_offer(collection: &Collection) {
-    let _ = collection.set_meta(PROFILE_OFFER_KEY, "done");
 }
 
 #[cfg(test)]
@@ -101,12 +87,9 @@ mod tests {
         let dir = tmp.path().join("temper");
         let first = open_or_create(&dir).unwrap();
         assert!(first.created);
-        assert!(profile_offer_pending(&first.collection));
-        close_profile_offer(&first.collection);
         drop(first);
         let again = open_or_create(&dir).unwrap();
         assert!(!again.created);
-        assert!(!profile_offer_pending(&again.collection));
     }
 
     #[test]

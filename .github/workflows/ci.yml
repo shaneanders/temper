@@ -1,5 +1,4 @@
-# Runs `just` recipes on Fedora, which ships the GTK4 and libadwaita 1.8+ the app
-# needs. By default the recipe is `check`, the same gate as "done" locally.
+# Runs `just` recipes. By default the recipe is `check`, the same gate as "done" locally.
 # The audit and release workflows call this one with their own recipes.
 name: CI
 
@@ -31,7 +30,7 @@ jobs:
         run: >-
           dnf install -y --setopt=install_weak_deps=False
           git gcc pkgconf-pkg-config python3 rustup tar gzip
-          gtk4-devel libadwaita-devel gtksourceview5-devel sqlite-devel
+          sqlite-devel
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
