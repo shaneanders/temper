@@ -6,15 +6,16 @@ Temper is for one person, and needs a connection to your server: it doesn't work
 
 ## Run it
 
-**It has no login.** Anyone who can reach its port can read and change your whole Collection, so publish it only on a private network. There's no published image yet, so build it from a clone of this repo, with Docker and [`just`](https://github.com/casey/just). With [Tailscale](https://tailscale.com), publish it on the server's own Tailscale address:
+**It has no login.** Anyone who can reach its port can read and change your whole Collection, so publish it only on a private network. With Docker and [Tailscale](https://tailscale.com), publish it on the server's own Tailscale address:
 
 ```sh
-just image
 docker run -d --name temper --restart unless-stopped \
-  -v temper-data:/data -p "$(tailscale ip -4):8080:8080" temper
+  -v temper-data:/data -p "$(tailscale ip -4):8080:8080" ghcr.io/shaneanders/temper
 ```
 
 Or publish it on `127.0.0.1:8080:8080` and run `tailscale serve --bg 8080`, which also gives you HTTPS. Don't use a plain `-p 8080:8080`, which opens it to your local network too.
+
+The image is for x86_64. To update, run `docker pull ghcr.io/shaneanders/temper`, then `docker rm -f temper`, then the same `docker run` command again. Your Collection stays in the `temper-data` volume.
 
 The container runs as user 1000. If you mount a folder at `/data` instead of a volume, that user must be able to write to it. To start from a Collection you already have, put a copy of its `collection.db` in there before you start the container.
 
